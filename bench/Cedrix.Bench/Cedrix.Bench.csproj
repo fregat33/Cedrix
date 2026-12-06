@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cedrix/Cedrix.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\tests\Cedrix.Conformance\CorpusReader.cs" Link="Corpus\CorpusReader.cs" />
+    <Compile Include="..\..\tests\Cedrix.Conformance\Model.cs" Link="Corpus\Model.cs" />
+  </ItemGroup>
+</Project>

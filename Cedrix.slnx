@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cedrix/Cedrix.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/Cedrix.Bench/Cedrix.Bench.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Cedrix.Sample/Cedrix.Sample.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cedrix.Conformance/Cedrix.Conformance.csproj" />
+    <Project Path="tests/Cedrix.Tests/Cedrix.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.3.1 (2026-12-06)
+
+First public release.
+
+- Policies: `PolicySet.Parse` reads Cedar policy text and `PolicySet.FromJson` reads the JSON policy format; `PolicySet.ToJson` writes it. A trailing comma is accepted at the end of the policy scope, a set, a record, an argument list and an `action in [...]` list (Cedar language 4.4, RFC 71).
+- Schemas: `CedarSchema.Parse` reads the human-readable schema format and `CedarSchema.FromJson` the JSON format; `CedarSchema.ToJson` writes it.
+- Entities and requests: `EntityStore.FromJson` and `Request.ContextFromJson` read JSON, with or without a schema; `EntityStore.FromEntities` builds a store from entity objects without going through JSON.
+- Authorization: `Authorizer.IsAuthorized` returns the decision, the reasons and the errors.
+- Validation: `Validator.Validate` checks policies against a schema and `Validator.ValidateRequest` checks a request against a schema. `ValidationError.Position` gives the line and column in the policy text; it is null for policies read from JSON.
+- Errors are values: each parse method returns a `Result<T>` and reports every syntax error of a text in source order, at most 100. Input beyond the limits listed in the README is rejected with an error, not with an exception.
+- Not implemented: see "Status" in the README.
