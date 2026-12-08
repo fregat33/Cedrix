@@ -184,7 +184,8 @@ internal sealed class NameResolver
         foreach (var name in entity.Names)
         {
             var fq = Qualify(nsName, name.Name);
-            result[fq] = new EntityTypeSchema(fq, parents, attributes, tags, entity.EnumIds);
+            // PartialSchema.lean, the .external entry: parents only; the parser gives it no shape, tags or enum ids.
+            result[fq] = new EntityTypeSchema(fq, parents, attributes, tags, entity.EnumIds) { IsExternal = entity.IsExternal };
         }
     }
 
@@ -248,7 +249,8 @@ internal sealed class NameResolver
         foreach (var name in action.Names)
         {
             var uid = new EntityUid(ActionType(nsName), name.Name);
-            result[uid] = new ActionSchema(uid, memberOf, principals, resources, context);
+            // PartialSchema.lean, the .external entry: parents only; the parser gives it no appliesTo.
+            result[uid] = new ActionSchema(uid, memberOf, principals, resources, context) { IsExternal = action.IsExternal };
         }
     }
 

@@ -40,6 +40,10 @@ public static class SchemaEquality
                 {
                     differences.Add($"entity type {name}: enum ids differ");
                 }
+                if (e.IsExternal != a.IsExternal)
+                {
+                    differences.Add($"entity type {name}: external {e.IsExternal} vs {a.IsExternal}");
+                }
             }
         }
         foreach (var uid in expected.Actions.Keys.Union(actual.Actions.Keys)
@@ -71,6 +75,10 @@ public static class SchemaEquality
                 if (!e.Context.Equals(a.Context))
                 {
                     differences.Add($"{label}: context {e.Context} vs {a.Context}");
+                }
+                if (e.IsExternal != a.IsExternal)
+                {
+                    differences.Add($"{label}: external {e.IsExternal} vs {a.IsExternal}");
                 }
             }
         }

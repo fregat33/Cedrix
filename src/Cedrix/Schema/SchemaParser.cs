@@ -34,7 +34,8 @@ internal sealed record EntityDeclAst(
     IReadOnlyList<PathRef> Parents,
     TypeAst? Attributes,
     TypeAst? Tags,
-    IReadOnlyList<string>? EnumIds) : DeclAst;
+    IReadOnlyList<string>? EnumIds,
+    bool IsExternal = false) : DeclAst;
 
 /// <summary>A parent action: <c>Type</c> is null for a bare name (an action of the same namespace).</summary>
 internal sealed record ActionRefAst(string? Type, string Id, int Line, int Column);
@@ -47,7 +48,8 @@ internal sealed record AppliesToAst(
 internal sealed record ActionDeclAst(
     IReadOnlyList<NameDecl> Names,
     IReadOnlyList<ActionRefAst> Parents,
-    AppliesToAst? AppliesTo) : DeclAst;
+    AppliesToAst? AppliesTo,
+    bool IsExternal = false) : DeclAst;
 
 internal sealed record TypeDeclAst(NameDecl Name, TypeAst Type) : DeclAst;
 
@@ -143,7 +145,7 @@ internal sealed class SchemaParser
     }
 
     // After an error in the declaration that started at token 'start': skips tokens up to 'entity', 'action', 'type',
-    // 'namespace' or '@' at the brace depth where declarations start, or up to the '}' that closes the current namespace
+    // 'namespace', 'external' or '@' at the brace depth where declarations start, or up to the '}' that closes the current namespace
     // (not consumed). Moves at least one token past 'start', so that every round moves forward.
     private void Recover(int start, bool inNamespace)
     {
@@ -162,7 +164,7 @@ internal sealed class SchemaParser
             var t = Current;
             if (depth <= 0)
             {
-                if (IsWord("entity") || IsWord("action") || IsWord("type") || IsWord("namespace") || IsPunct("@"))
+                if (IsWord("entity") || IsWord("action") || IsWord("type") || IsWord("namespace") || IsWord("external") || IsPunct("@"))
                 {
                     return;
                 }
@@ -345,11 +347,11 @@ internal sealed class SchemaParser
         }
         if (IsWord("entity"))
         {
-            return Entity();
+            return Entity(false);
         }
         if (IsWord("action"))
         {
-            return Action();
+            return Action(false);
         }
         if (IsWord("type"))
         {
@@ -357,8 +359,17 @@ internal sealed class SchemaParser
         }
         if (IsWord("external"))
         {
-            // Cedrix choice: external declarations are out of scope (human-readable-schema.md, "Entity type", "Actions").
-            Fail("external declarations are not supported");
+            // human-readable-schema-grammar.md lines 42 and 44: only entities and actions can be external.
+            position++;
+            if (IsWord("entity"))
+            {
+                return Entity(true);
+            }
+            if (IsWord("action"))
+            {
+                return Action(true);
+            }
+            Fail($"expected 'entity' or 'action' after 'external' but found {Describe(Current)}");
             return null;
         }
         Fail($"expected 'entity', 'action' or 'type' but found {Describe(Current)}");
@@ -367,7 +378,8 @@ internal sealed class SchemaParser
 
     // Entity := 'entity' Idents ['in' EntOrTyps] [['='] RecType] ['tags' Type] ';'
     //         | 'entity' Idents 'enum' '[' STR {',' STR} ']' ';'
-    private EntityDeclAst? Entity()
+    //         | 'external' 'entity' Idents ['in' EntOrTyps] ';'   ('external' is consumed by Decl)
+    private EntityDeclAst? Entity(bool external)
     {
         position++;
         var names = Idents();
@@ -375,7 +387,7 @@ internal sealed class SchemaParser
         {
             return null;
         }
-        if (AcceptWord("enum"))
+        if (!external && AcceptWord("enum"))
         {
             if (!Expect("["))
             {
@@ -410,6 +422,10 @@ internal sealed class SchemaParser
             }
             parents = list;
         }
+        if (external)
+        {
+            return Expect(";") ? new EntityDeclAst(names, parents, null, null, null, true) : null;
+        }
         RecordTypeAst? attributes = null;
         var equals = Accept("=");
         if (equals || IsPunct("{"))
@@ -437,7 +453,8 @@ internal sealed class SchemaParser
     }
 
     // Action := 'action' Names ['in' RefOrRefs] [AppliesTo] ';'
-    private ActionDeclAst? Action()
+    //         | 'external' 'action' Names ['in' RefOrRefs] ';'   ('external' is consumed by Decl)
+    private ActionDeclAst? Action(bool external)
     {
         position++;
         var names = new List<NameDecl>();
@@ -485,7 +502,7 @@ internal sealed class SchemaParser
         }
 
         AppliesToAst? applies = null;
-        if (IsWord("appliesTo"))
+        if (!external && IsWord("appliesTo"))
         {
             applies = AppliesTo();
             if (applies is null)
@@ -493,7 +510,7 @@ internal sealed class SchemaParser
                 return null;
             }
         }
-        return Expect(";") ? new ActionDeclAst(names, parents, applies) : null;
+        return Expect(";") ? new ActionDeclAst(names, parents, applies, external) : null;
     }
 
     // Ref := Path '::' STR | Name

@@ -17,6 +17,7 @@ public sealed class CedarSchema
     {
         EntityTypes = entityTypes;
         Actions = actions;
+        IsComplete = !entityTypes.Values.Any(e => e.IsExternal) && !actions.Values.Any(a => a.IsExternal);
     }
 
     /// <summary>The entity types by fully qualified name, for example <c>App::User</c> or <c>User</c>.</summary>
@@ -24,6 +25,12 @@ public sealed class CedarSchema
 
     /// <summary>The actions by action entity, for example <c>EntityUid("App::Action", "read")</c>.</summary>
     public IReadOnlyDictionary<EntityUid, ActionSchema> Actions { get; }
+
+    /// <summary>
+    /// True when no entity type and no action is external (spec/lean/Cedar/Validation/PartialSchema.lean,
+    /// PartialSchema.isComplete).
+    /// </summary>
+    public bool IsComplete { get; }
 
     /// <summary>
     /// Parses a schema in the human-readable format (spec/docs/_schema/human-readable-schema-grammar.md).
