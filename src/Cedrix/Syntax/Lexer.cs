@@ -52,6 +52,12 @@ internal sealed class Lexer(string text)
             return ScanString(start);
         }
 
+        // spec/docs/_policies/templates.md: the only slots are '?principal' and '?resource'.
+        if (c == '?')
+        {
+            return ScanSlot(start);
+        }
+
         index++;
         TokenKind kind;
         switch (c)
@@ -82,9 +88,6 @@ internal sealed class Lexer(string text)
             case '|':
                 kind = Match('|') ? TokenKind.OrOr : throw new SyntaxError(start, "unexpected character '|', expected '||'");
                 break;
-            case '?':
-                // Template slots (spec/docs/_policies/syntax-grammar.md, "Principal") are not supported: Cedrix choice.
-                throw new SyntaxError(start, "template slots such as '?principal' are not supported");
             default:
                 // A stray non-BMP character is one error: its low surrogate is skipped with it.
                 if (char.IsHighSurrogate(c) && index < text.Length && char.IsLowSurrogate(text[index]))
@@ -94,6 +97,25 @@ internal sealed class Lexer(string text)
                 throw new SyntaxError(start, "unexpected character " + Describe(c));
         }
         return new Token(kind, start, index - start, "");
+    }
+
+    // spec/docs/_policies/syntax-grammar.md, "Principal" and "Resource": '?principal' and '?resource' are one token
+    // each. The messages for other text after '?' are a Cedrix choice.
+    private Token ScanSlot(int start)
+    {
+        index++;
+        if (index >= text.Length || !IsIdentifierStart(text[index]))
+        {
+            throw new SyntaxError(start, "unexpected character '?'");
+        }
+        while (index < text.Length && IsIdentifierPart(text[index]))
+        {
+            index++;
+        }
+        var slot = text.Substring(start, index - start);
+        return slot is "?principal" or "?resource"
+            ? new Token(TokenKind.Slot, start, index - start, slot)
+            : throw new SyntaxError(start, "unknown template slot '" + slot + "', expected '?principal' or '?resource'");
     }
 
     private bool Match(char expected)

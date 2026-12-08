@@ -31,10 +31,13 @@ internal enum TokenKind
     Plus,
     Minus,
     Star,
+
+    /// <summary><c>?principal</c> or <c>?resource</c> (spec/docs/_policies/templates.md).</summary>
+    Slot,
 }
 
 /// <summary>
-/// A token: its kind, its offset and length in the source text, and its text for identifiers and integers
+/// A token: its kind, its offset and length in the source text, and its text for identifiers, integers and slots
 /// (empty for the other kinds).
 /// </summary>
 internal readonly record struct Token(TokenKind Kind, int Offset, int Length, string Text);

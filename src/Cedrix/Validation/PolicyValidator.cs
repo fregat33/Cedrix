@@ -8,17 +8,21 @@ internal static class PolicyValidator
     /// <summary>
     /// spec/lean/Cedar/Validation/Validator.lean, validate: every policy is checked; the first error of each failing
     /// policy is reported (Cedrix choice). Impossible policies go to <paramref name="warnings"/>
-    /// (Cedrix choice).
+    /// (Cedrix choice). The last <c>linkedTemplates.Count</c> policies are template-linked, each from the template at
+    /// the same place of <paramref name="linkedTemplates"/>.
     /// </summary>
     public static List<ValidationError> Validate(
-        IReadOnlyList<Policy> policies, SourceMap source, CedarSchema schema, List<ValidationError> warnings)
+        IReadOnlyList<Policy> policies, IReadOnlyList<Policy> linkedTemplates, SourceMap source, CedarSchema schema,
+        List<ValidationError> warnings)
     {
         var view = ValidationSchema.For(schema);
         var environments = view.Environments;
         var errors = new List<ValidationError>();
-        foreach (var policy in policies)
+        var staticCount = policies.Count - linkedTemplates.Count;
+        for (var i = 0; i < policies.Count; i++)
         {
-            if (TypecheckPolicyWithEnvironments(policy, source, view, environments, warnings) is { } error)
+            var template = i < staticCount ? null : linkedTemplates[i - staticCount];
+            if (TypecheckPolicyWithEnvironments(policies[i], template, source, view, environments, warnings) is { } error)
             {
                 errors.Add(error);
             }
@@ -32,15 +36,17 @@ internal static class PolicyValidator
     /// error; it is a warning here (spec/docs/_policies/validation.md lines 127 to 129, Cedrix choice).
     /// </summary>
     private static ValidationError? TypecheckPolicyWithEnvironments(
-        Policy policy, SourceMap source, ValidationSchema schema, IReadOnlyList<TypeEnvironment> environments,
-        List<ValidationError> warnings)
+        Policy policy, Policy? template, SourceMap source, ValidationSchema schema,
+        IReadOnlyList<TypeEnvironment> environments, List<ValidationError> warnings)
     {
-        var expr = ToExpr(policy);
+        // A template-linked policy is not in the text: its statement is that of its template (Cedrix choice).
+        var statement = template ?? policy;
+        var expr = ToExpr(template is null ? policy : WithUnlocatedScope(policy));
         if (CheckEntities(schema, source, expr) is { } entityError)
         {
             return new ValidationError(policy.Id, entityError.Kind, entityError.Message)
             {
-                Position = entityError.Position ?? source.PositionOf(policy),
+                Position = entityError.Position ?? source.PositionOf(statement),
             };
         }
         var allFalse = true;
@@ -52,14 +58,14 @@ internal static class PolicyValidator
             {
                 return new ValidationError(policy.Id, e.Kind, e.Message + " (action " + env.Action.Id + ")")
                 {
-                    Position = e.Position ?? source.PositionOf(policy),
+                    Position = e.Position ?? source.PositionOf(statement),
                 };
             }
             if (!Subtyping.IsSubtype(result.Type!, CedarType.AnyBool))
             {
                 return new ValidationError(policy.Id, "unexpectedType", "the policy has type " + result.Type!.Show())
                 {
-                    Position = source.PositionOf(policy),
+                    Position = source.PositionOf(statement),
                 };
             }
             // spec/lean/Cedar/Validation/Validator.lean, allFalse.
@@ -70,11 +76,26 @@ internal static class PolicyValidator
             warnings.Add(new ValidationError(
                 policy.Id, "impossiblePolicy", "the policy is false in every environment of the schema")
             {
-                Position = source.PositionOf(policy),
+                Position = source.PositionOf(statement),
             });
         }
         return null;
     }
+
+    // The entity references of the scope that a linked policy shares with its template (the action, and a constraint
+    // without a slot) have positions in the text. Copies have none, so that an error in the scope of a linked policy
+    // takes the position of the template statement (Cedrix choice). The conditions keep their nodes.
+    private static Policy WithUnlocatedScope(Policy linked) => linked with
+    {
+        Principal = Unlocated(linked.Principal),
+        Action = new ActionConstraint(linked.Action.Kind, linked.Action.Entities.Select(Unlocated).ToList()),
+        Resource = Unlocated(linked.Resource),
+    };
+
+    private static ScopeConstraint Unlocated(ScopeConstraint scope) =>
+        scope.Entity is { } entity ? new ScopeConstraint(scope.Kind, scope.EntityType, Unlocated(entity)) : scope;
+
+    private static EntityReference Unlocated(EntityReference entity) => new(entity.TypePath, entity.Id);
 
     /// <summary>
     /// spec/lean/Cedar/Validation/Validator.lean, checkEntities: every entity literal is a valid entity uid of the

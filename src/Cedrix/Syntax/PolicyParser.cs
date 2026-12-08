@@ -136,7 +136,7 @@ internal sealed class PolicyParser
                 start = parser.current.Offset;
                 parser.depth = 0;
                 parser.nesting = 0;
-                // Policy ids by position in the text: Cedrix choice.
+                // Policy ids by position among all statements of the text, static policies and templates: Cedrix choice.
                 policies.Add(parser.ParsePolicy("policy" + policies.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
             catch (SyntaxError error)
@@ -300,7 +300,7 @@ internal sealed class PolicyParser
         if (current.Kind == TokenKind.EqualEqual)
         {
             Advance();
-            return new ScopeConstraint(ScopeConstraintKind.Equal, null, ParseEntity());
+            return ParseEntityOrSlot(keyword, ScopeConstraintKind.Equal, null);
         }
         IReadOnlyList<string>? type = null;
         if (IsKeyword("is"))
@@ -311,10 +311,25 @@ internal sealed class PolicyParser
         if (IsKeyword("in"))
         {
             Advance();
-            var entity = ParseEntity();
-            return new ScopeConstraint(type is null ? ScopeConstraintKind.In : ScopeConstraintKind.IsIn, type, entity);
+            return ParseEntityOrSlot(keyword, type is null ? ScopeConstraintKind.In : ScopeConstraintKind.IsIn, type);
         }
         return new ScopeConstraint(type is null ? ScopeConstraintKind.Any : ScopeConstraintKind.Is, type, null);
+    }
+
+    // spec/docs/_policies/syntax-grammar.md, "Principal" and "Resource": (Entity | '?principal') in the principal
+    // scope, (Entity | '?resource') in the resource scope.
+    private ScopeConstraint ParseEntityOrSlot(string keyword, ScopeConstraintKind kind, IReadOnlyList<string>? type)
+    {
+        if (current.Kind != TokenKind.Slot)
+        {
+            return new ScopeConstraint(kind, type, ParseEntity());
+        }
+        if (current.Text != "?" + keyword)
+        {
+            throw new SyntaxError(current.Offset, "the slot '" + current.Text + "' is not allowed in the " + keyword + " scope");
+        }
+        Advance();
+        return new ScopeConstraint(kind, type, null) { IsSlot = true };
     }
 
     // spec/docs/_policies/syntax-grammar.md, "Action": 'action' [( '==' Entity | 'in' ('[' EntList ']' | Entity) )]
@@ -947,7 +962,11 @@ internal sealed class PolicyParser
         _ => "'" + text.Substring(token.Offset, token.Length) + "'",
     };
 
-    private static SyntaxError Error(Token token, string message) => new(token.Offset, message);
+    // A slot token that the grammar does not allow here (spec/docs/_policies/templates.md: only after '==' or 'in'
+    // in the scope) gets one message, whatever was expected in its place.
+    private static SyntaxError Error(Token token, string message) => new(
+        token.Offset,
+        token.Kind == TokenKind.Slot ? "a template slot is allowed only after '==' or 'in' in the principal or resource scope" : message);
 
     // Records where a new node starts: the offset of its first token.
     private T Located<T>(T node, int offset)
