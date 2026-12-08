@@ -297,7 +297,7 @@ internal static class JsonPolicyReader
     // spec/docs/_policies/json-format.md, "JsonExpr objects" (line 644): an object with a single key.
     private static Expr ReadExpr(JsonElement element, string path)
     {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (!StackGuard.TryEnsureSufficientExecutionStack())
         {
             throw new JsonPolicyException(path, "nesting too deep");
         }
@@ -502,7 +502,7 @@ internal static class JsonPolicyReader
     // number <paramref name="index"/> (key null); its path is built only for a container or for an error.
     private static Expr ReadValueAt(JsonElement element, string parent, string? key, int index)
     {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (!StackGuard.TryEnsureSufficientExecutionStack())
         {
             throw new JsonPolicyException(PathOf(parent, key, key is null ? index : -1), "nesting too deep");
         }

@@ -49,8 +49,8 @@ internal static class ExtensionFunctions
     /// </summary>
     public static ExtensionResult Call(string name, IReadOnlyList<Value> arguments)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(arguments);
+        Guard.ThrowIfNull(name);
+        Guard.ThrowIfNull(arguments);
         switch (name)
         {
             case "decimal":
@@ -90,18 +90,18 @@ internal static class ExtensionFunctions
             case "offset":
                 // call: .offset => res (dt.offset dur); Datetime.lean, offset: Int64.add?.
                 return arguments is [DatetimeValue odt, DurationValue odu]
-                    ? Res(CheckedDatetime((Int128)odt.Milliseconds + odu.Milliseconds))
+                    ? Res(CheckedDatetime(CheckedMath.TryAdd(odt.Milliseconds, odu.Milliseconds, out var shifted), shifted))
                     : TypeError;
             case "durationSince":
                 // call: .durationSince => res (d₁.durationSince d₂); Datetime.lean, durationSince: Int64.sub?.
                 return arguments is [DatetimeValue d1, DatetimeValue d2]
-                    ? Res(CheckedDuration((Int128)d1.Milliseconds - d2.Milliseconds))
+                    ? Res(CheckedDuration(CheckedMath.TrySubtract(d1.Milliseconds, d2.Milliseconds, out var since), since))
                     : TypeError;
             case "toDate":
                 // call: .toDate => res (dt.toDate); Datetime.lean, toDate: rounds towards negative infinity to a
                 // multiple of MILLISECONDS_PER_DAY, computed as an Int and checked by datetime?.
                 return arguments is [DatetimeValue tdd]
-                    ? Res(CheckedDatetime((Int128)FloorDays(tdd.Milliseconds) * DurationValue.MillisecondsPerDay))
+                    ? Res(CheckedDatetime(CheckedMath.TryMultiply(FloorDays(tdd.Milliseconds), DurationValue.MillisecondsPerDay, out var date), date))
                     : TypeError;
             case "toTime":
                 // call: .toTime => .ok dt.toTime; Datetime.lean, toTime: the non-negative remainder of a day.
@@ -141,8 +141,8 @@ internal static class ExtensionFunctions
     /// </summary>
     public static Value? Construct(string fn, string arg)
     {
-        ArgumentNullException.ThrowIfNull(fn);
-        ArgumentNullException.ThrowIfNull(arg);
+        Guard.ThrowIfNull(fn);
+        Guard.ThrowIfNull(arg);
         return fn switch
         {
             "decimal" => DecimalValue.Parse(arg),
@@ -158,12 +158,10 @@ internal static class ExtensionFunctions
     private static ExtensionResult Res(Value? value) => value is null ? ExtensionError : ExtensionResult.Ok(value);
 
     /// <summary>spec/lean/Cedar/Spec/Ext/Datetime.lean, datetime?: a value outside Int64 is none.</summary>
-    private static DatetimeValue? CheckedDatetime(Int128 value) =>
-        value < long.MinValue || value > long.MaxValue ? null : new DatetimeValue((long)value);
+    private static DatetimeValue? CheckedDatetime(bool fits, long value) => fits ? new DatetimeValue(value) : null;
 
     /// <summary>spec/lean/Cedar/Spec/Ext/Datetime.lean, duration? (Int64.sub? in durationSince): outside Int64 is none.</summary>
-    private static DurationValue? CheckedDuration(Int128 value) =>
-        value < long.MinValue || value > long.MaxValue ? null : new DurationValue((long)value);
+    private static DurationValue? CheckedDuration(bool fits, long value) => fits ? new DurationValue(value) : null;
 
     /// <summary>
     /// spec/lean/Cedar/Spec/Ext/Datetime.lean, toDate: Int64.div truncates; a negative value with a non-zero

@@ -36,12 +36,12 @@ public sealed record SetValue : Value
     /// <param name="elements">The elements. Must not be null.</param>
     public SetValue(IEnumerable<Value> elements)
     {
-        ArgumentNullException.ThrowIfNull(elements);
+        Guard.ThrowIfNull(elements);
         var list = new List<Value>();
         _lookup = new HashSet<Value>();
         foreach (var element in elements)
         {
-            ArgumentNullException.ThrowIfNull(element);
+            Guard.ThrowIfNull(element);
             if (_lookup.Add(element))
             {
                 list.Add(element);
@@ -90,11 +90,11 @@ public sealed record RecordValue : Value
     /// <param name="attributes">The attributes. Must not be null and must not repeat a key.</param>
     public RecordValue(IEnumerable<KeyValuePair<string, Value>> attributes)
     {
-        ArgumentNullException.ThrowIfNull(attributes);
+        Guard.ThrowIfNull(attributes);
         _lookup = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var pair in attributes)
         {
-            ArgumentNullException.ThrowIfNull(pair.Value);
+            Guard.ThrowIfNull(pair.Value);
             if (!_lookup.TryAdd(pair.Key, pair.Value))
             {
                 throw new ArgumentException($"Duplicate attribute key \"{pair.Key}\".", nameof(attributes));

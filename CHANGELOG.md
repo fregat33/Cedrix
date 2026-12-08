@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The library also targets `netstandard2.0`, where it depends on `System.Text.Json`, `System.Collections.Immutable` and `Microsoft.Bcl.HashCode`; the `net10.0` build still references no package. In the `netstandard2.0` build, `IpAddrValue.Address` does not exist, and `Entity.Ancestors`, `EntityTypeSchema.MemberOfTypes` and `ActionSchema.MemberOf` are `ISet<T>` instead of `IReadOnlySet<T>`.
+
 ## 0.3.1 (2026-12-06)
 
 First public release.

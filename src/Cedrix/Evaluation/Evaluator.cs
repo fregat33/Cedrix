@@ -228,11 +228,11 @@ internal static class Evaluator
                 return EvalResult.Ok(i.Milliseconds <= j.Milliseconds);
             // add, sub, mul: intOrErr on the checked Int64 operation (spec/lean/Cedar/Data/Int64.lean, add? sub? mul?).
             case (BinaryOp.Add, LongValue i, LongValue j):
-                return Checked((Int128)i.Value + j.Value);
+                return Checked(CheckedMath.TryAdd(i.Value, j.Value, out var sum), sum);
             case (BinaryOp.Sub, LongValue i, LongValue j):
-                return Checked((Int128)i.Value - j.Value);
+                return Checked(CheckedMath.TrySubtract(i.Value, j.Value, out var difference), difference);
             case (BinaryOp.Mul, LongValue i, LongValue j):
-                return Checked((Int128)i.Value * j.Value);
+                return Checked(CheckedMath.TryMultiply(i.Value, j.Value, out var product), product);
             case (BinaryOp.Contains, SetValue s, _):
                 return EvalResult.Ok(s.Contains(v2));
             case (BinaryOp.ContainsAll, SetValue s1, SetValue s2):
@@ -270,14 +270,14 @@ internal static class Evaluator
 
     /// <summary>spec/lean/Cedar/Spec/Evaluator.lean, intOrErr: an overflow is arithBoundsError.</summary>
     /// <remarks>
-    /// Overflow is detected without exceptions: the operation runs in 128-bit arithmetic, where the product or sum
-    /// of two 64-bit values cannot overflow, and the result must fit Int64 (spec/lean/Cedar/Data/Int64.lean).
+    /// Overflow is detected without exceptions by <see cref="CheckedMath"/>: the exact result must fit Int64
+    /// (spec/lean/Cedar/Data/Int64.lean).
     /// </remarks>
-    private static EvalResult Checked(Int128 wide)
+    private static EvalResult Checked(bool fits, long result)
     {
-        return wide < long.MinValue || wide > long.MaxValue
-            ? EvalResult.Fail(EvaluationError.ArithBoundsError)
-            : EvalResult.Ok(new LongValue((long)wide));
+        return fits
+            ? EvalResult.Ok(new LongValue(result))
+            : EvalResult.Fail(EvaluationError.ArithBoundsError);
     }
 
     /// <summary>spec/lean/Cedar/Spec/Evaluator.lean, inₑ: equal, or an ancestor (ancestorsOrEmpty).</summary>

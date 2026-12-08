@@ -9,16 +9,16 @@ namespace Cedrix.Validation;
 /// null when the type has no tags (always for an enum type).
 /// </summary>
 internal sealed record EntityEntry(
-    IReadOnlySet<string> Ancestors,
+    ISet<string> Ancestors,
     RecordCedarType Attributes,
     CedarType? Tags,
-    IReadOnlySet<string>? EnumIds);
+    ISet<string>? EnumIds);
 
 /// <summary>spec/lean/Cedar/Validation/Types.lean, ActionSchemaEntry.</summary>
 internal sealed record ActionEntry(
     IReadOnlyList<string> PrincipalTypes,
     IReadOnlyList<string> ResourceTypes,
-    IReadOnlySet<EntityUid> Ancestors,
+    ISet<EntityUid> Ancestors,
     RecordCedarType Context);
 
 /// <summary>
@@ -131,9 +131,9 @@ internal sealed class ValidationSchema
         var result = new List<TypeEnvironment>();
         foreach (var (uid, a) in Actions.OrderBy(p => p.Key, LeanOrder.EntityUids))
         {
-            foreach (var principal in a.PrincipalTypes.Order(LeanOrder.EntityTypes))
+            foreach (var principal in a.PrincipalTypes.OrderBy(t => t, LeanOrder.EntityTypes))
             {
-                foreach (var resource in a.ResourceTypes.Order(LeanOrder.EntityTypes))
+                foreach (var resource in a.ResourceTypes.OrderBy(t => t, LeanOrder.EntityTypes))
                 {
                     result.Add(new TypeEnvironment(this, principal, uid, resource, a.Context));
                 }

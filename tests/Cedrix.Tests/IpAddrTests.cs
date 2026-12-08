@@ -10,7 +10,15 @@ public class IpAddrTests
     {
         var a = IpAddrValue.Parse("192.168.0.1/24")!;
         Assert.Equal(4, a.Version);
+#if !CEDRIX_NETSTANDARD
         Assert.Equal((UInt128)0xC0A80001u, a.Address);
+#else
+        // netstandard2.0 has no Address: the address bits show through ranges and equality, host bits kept.
+        Assert.True(IpAddrValue.Parse("192.168.0.1")!.InRange(IpAddrValue.Parse("192.168.0.1/32")!));
+        Assert.True(IpAddrValue.Parse("192.168.0.1")!.InRange(a));
+        Assert.False(IpAddrValue.Parse("192.168.1.1")!.InRange(a));
+        Assert.NotEqual(IpAddrValue.Parse("192.168.0.2/24"), a);
+#endif
         Assert.Equal(24, a.Prefix);
 
         var b = IpAddrValue.Parse("1.2.3.4")!;
@@ -24,11 +32,27 @@ public class IpAddrTests
     {
         var a = IpAddrValue.Parse("2001:DB8::1/64")!;
         Assert.Equal(6, a.Version);
+#if !CEDRIX_NETSTANDARD
         Assert.Equal(new UInt128(0x2001_0DB8_0000_0000UL, 1UL), a.Address);
+#else
+        Assert.Equal(IpAddrValue.Parse("2001:db8:0:0:0:0:0:1/64"), a);
+        Assert.NotEqual(IpAddrValue.Parse("2001:db8::2/64"), a);
+#endif
         Assert.Equal(64, a.Prefix);
+#if !CEDRIX_NETSTANDARD
         Assert.Equal(UInt128.Zero, IpAddrValue.Parse("::")!.Address);
         Assert.Equal(new UInt128(0x0001_0002_0003_0004UL, 0x0005_0006_0007_0008UL), IpAddrValue.Parse("1:2:3:4:5:6:7:8")!.Address);
         Assert.Equal(new UInt128(0x0001_0000_0000_0000UL, 0UL), IpAddrValue.Parse("1::")!.Address);
+#else
+        Assert.Equal(IpAddrValue.Parse("0:0:0:0:0:0:0:0"), IpAddrValue.Parse("::"));
+        var full = IpAddrValue.Parse("1:2:3:4:5:6:7:8")!;
+        Assert.True(full.InRange(IpAddrValue.Parse("1:2:3:4::/64")!));
+        Assert.False(full.InRange(IpAddrValue.Parse("1:2:3:5::/64")!));
+        Assert.True(full.InRange(IpAddrValue.Parse("1:2:3:4:5:6:7:0/112")!));
+        Assert.False(full.InRange(IpAddrValue.Parse("1:2:3:4:5:6:8:0/112")!));
+        Assert.Equal(IpAddrValue.Parse("1:0:0:0:0:0:0:0"), IpAddrValue.Parse("1::"));
+        Assert.NotEqual(IpAddrValue.Parse("::1"), IpAddrValue.Parse("1::"));
+#endif
         Assert.Null(IpAddrValue.Parse("::1/128")!.Prefix);
     }
 

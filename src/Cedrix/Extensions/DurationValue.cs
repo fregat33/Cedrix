@@ -34,7 +34,7 @@ public sealed record DurationValue(long Milliseconds) : ExtensionValue
     /// <returns>The duration, or null when the text is invalid.</returns>
     public static DurationValue? Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         // isNegativeDuration.
         var negative = text.StartsWith('-');
         var rest = negative ? text[1..] : text;

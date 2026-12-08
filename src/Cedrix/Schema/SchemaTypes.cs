@@ -37,7 +37,7 @@ public sealed record RecordType : SchemaType
     /// <param name="attributes">The attributes by name. Copied; later changes to the argument have no effect.</param>
     public RecordType(IReadOnlyDictionary<string, AttributeType> attributes)
     {
-        ArgumentNullException.ThrowIfNull(attributes);
+        Guard.ThrowIfNull(attributes);
         Attributes = attributes.ToFrozenDictionary();
     }
 
@@ -86,7 +86,11 @@ public sealed record AttributeType(SchemaType Type, bool Required);
 /// <param name="EnumIds">The allowed entity ids, non-null only for an enum entity type.</param>
 public sealed record EntityTypeSchema(
     string Name,
+#if NET
     IReadOnlySet<string> MemberOfTypes,
+#else
+    ISet<string> MemberOfTypes,
+#endif
     RecordType Attributes,
     SchemaType? Tags,
     IReadOnlyList<string>? EnumIds);
@@ -99,7 +103,11 @@ public sealed record EntityTypeSchema(
 /// <param name="Context">The context record type; empty when none is declared.</param>
 public sealed record ActionSchema(
     EntityUid Uid,
+#if NET
     IReadOnlySet<EntityUid> MemberOf,
+#else
+    ISet<EntityUid> MemberOf,
+#endif
     IReadOnlyList<string> PrincipalTypes,
     IReadOnlyList<string> ResourceTypes,
     RecordType Context);

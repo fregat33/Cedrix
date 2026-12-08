@@ -29,7 +29,7 @@ public sealed class Result<T>
     /// <returns>A result with <see cref="IsSuccess"/> true and no diagnostic.</returns>
     public static Result<T> Success(T value)
     {
-        ArgumentNullException.ThrowIfNull(value);
+        Guard.ThrowIfNull(value);
         return new Result<T>(true, value, NoDiagnostics);
     }
 
@@ -38,7 +38,7 @@ public sealed class Result<T>
     /// <returns>A result with <see cref="IsSuccess"/> false and no value.</returns>
     public static Result<T> Failure(Diagnostic diagnostic)
     {
-        ArgumentNullException.ThrowIfNull(diagnostic);
+        Guard.ThrowIfNull(diagnostic);
         return new Result<T>(false, default, new[] { diagnostic }.AsReadOnly());
     }
 
@@ -47,7 +47,7 @@ public sealed class Result<T>
     /// <returns>A result with <see cref="IsSuccess"/> false and no value.</returns>
     internal static Result<T> Failure(IReadOnlyList<Diagnostic> diagnostics)
     {
-        ArgumentNullException.ThrowIfNull(diagnostics);
+        Guard.ThrowIfNull(diagnostics);
         if (diagnostics.Count == 0)
         {
             throw new ArgumentException("A failure needs at least one diagnostic.", nameof(diagnostics));

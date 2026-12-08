@@ -21,9 +21,9 @@ public static class Authorizer
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static Response IsAuthorized(Request request, PolicySet policies, EntityStore entities)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(policies);
-        ArgumentNullException.ThrowIfNull(entities);
+        Guard.ThrowIfNull(request);
+        Guard.ThrowIfNull(policies);
+        Guard.ThrowIfNull(entities);
 
         List<string>? forbids = null;
         List<string>? permits = null;

@@ -58,7 +58,11 @@ Input beyond these limits is rejected with an error in the `Result`, not with an
 
 ## Package
 
-Cedrix targets .NET 10. Install it from NuGet:
+Cedrix targets .NET 10 and .NET Standard 2.0; the `netstandard2.0` build brings the packages `System.Text.Json`, `System.Collections.Immutable` and `Microsoft.Bcl.HashCode`.
+
+In the `netstandard2.0` build, `IpAddrValue.Address` does not exist, and the set properties `Entity.Ancestors`, `EntityTypeSchema.MemberOfTypes` and `ActionSchema.MemberOf` are `ISet<T>` instead of `IReadOnlySet<T>`.
+
+Install it from NuGet:
 
 ```
 dotnet add package Cedrix

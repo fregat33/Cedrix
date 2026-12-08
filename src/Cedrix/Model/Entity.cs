@@ -11,4 +11,12 @@ namespace Cedrix.Model;
 /// A parent that is no entity of the loaded text stays in the set.
 /// </param>
 /// <param name="Tags">The tags; empty when the entity has none.</param>
-public sealed record Entity(EntityUid Uid, RecordValue Attributes, IReadOnlySet<EntityUid> Ancestors, RecordValue Tags);
+public sealed record Entity(
+    EntityUid Uid,
+    RecordValue Attributes,
+#if NET
+    IReadOnlySet<EntityUid> Ancestors,
+#else
+    ISet<EntityUid> Ancestors,
+#endif
+    RecordValue Tags);

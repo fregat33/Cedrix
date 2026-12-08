@@ -449,7 +449,7 @@ internal static class JsonValueReader
     /// Closes parent lists transitively. Terminates on cycles: every uid reachable through parents is an ancestor.
     /// Source: spec/docs/_policies/syntax-operators.md, "in" (transitive).
     /// </summary>
-    public static IReadOnlySet<EntityUid> CloseAncestors(
+    public static HashSet<EntityUid> CloseAncestors(
         IReadOnlyCollection<EntityUid> parents,
         IReadOnlyDictionary<EntityUid, IReadOnlyCollection<EntityUid>> parentsOf,
         Stack<EntityUid> pending,

@@ -170,6 +170,28 @@ public class AuthorizerTests
         Assert.Equal(["policy0"], response.Errors);
     }
 
+    [Theory]
+    [InlineData("-9223372036854775807 - 2 < 0")]
+    [InlineData("9223372036854775807 * 2 > 0")]
+    [InlineData("-1 * (-9223372036854775807 - 1) > 0")]
+    public void SubtractionAndMultiplicationOverflowAreErrors(string condition)
+    {
+        var response = Run("permit (principal, action, resource) when { " + condition + " };");
+
+        Assert.Equal(Decision.Deny, response.Decision);
+        Assert.Equal(["policy0"], response.Errors);
+    }
+
+    [Fact]
+    public void LargeProductInsideInt64IsExact()
+    {
+        var response = Run("permit (principal, action, resource) when { 3037000499 * 3037000499 == 9223372030926249001 };");
+
+        Assert.Equal(Decision.Allow, response.Decision);
+        Assert.Equal(["policy0"], response.Reason);
+        Assert.Empty(response.Errors);
+    }
+
     [Fact]
     public void ReasonAndErrorsAreSortedOrdinally()
     {

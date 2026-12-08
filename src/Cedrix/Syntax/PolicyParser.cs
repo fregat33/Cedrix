@@ -37,7 +37,7 @@ internal sealed class SourceMap(List<(object Node, int Offset)> entries, string 
     // Two threads may both build it; the results are equal and one wins.
     private Index BuildIndex()
     {
-        var offsets = new Dictionary<object, int>(entries.Count, ReferenceEqualityComparer.Instance);
+        var offsets = new Dictionary<object, int>(entries.Count, ByReferenceComparer.Instance);
         foreach (var (node, offset) in entries)
         {
             offsets[node] = offset;
@@ -430,7 +430,7 @@ internal sealed class PolicyParser
     private Expr ParseExpr()
     {
         // 'if' nests without brackets; guard the stack so that deep input yields a diagnostic, not a crash.
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (!StackGuard.TryEnsureSufficientExecutionStack())
         {
             throw Error(current, "nesting too deep");
         }

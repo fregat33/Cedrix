@@ -32,14 +32,14 @@ public sealed record Request(EntityUid Principal, EntityUid Action, EntityUid Re
     /// <returns>The record, or one diagnostic.</returns>
     public static Result<RecordValue> ContextFromJson(string json, CedarSchema schema, EntityUid action)
     {
-        ArgumentNullException.ThrowIfNull(schema);
-        ArgumentNullException.ThrowIfNull(action);
+        Guard.ThrowIfNull(schema);
+        Guard.ThrowIfNull(action);
         return ReadContext(json, schema.Actions.TryGetValue(action, out var declared) ? ShapeMapper.FromSchema(declared.Context) : null);
     }
 
     private static Result<RecordValue> ReadContext(string json, ValueShape? shape)
     {
-        ArgumentNullException.ThrowIfNull(json);
+        Guard.ThrowIfNull(json);
         using var document = JsonValueReader.ParseDocument(json, out var syntaxError);
         if (document is null)
         {

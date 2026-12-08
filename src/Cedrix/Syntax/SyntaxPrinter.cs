@@ -13,7 +13,7 @@ public static class SyntaxPrinter
     /// <returns>The printed form.</returns>
     public static string Print(Policy policy)
     {
-        ArgumentNullException.ThrowIfNull(policy);
+        Guard.ThrowIfNull(policy);
         var sb = new StringBuilder();
         sb.Append('(').Append(policy.Effect == Effect.Permit ? "permit" : "forbid");
         foreach (var annotation in policy.Annotations)
@@ -45,7 +45,7 @@ public static class SyntaxPrinter
     /// <returns>The printed form.</returns>
     public static string Print(Expr expr)
     {
-        ArgumentNullException.ThrowIfNull(expr);
+        Guard.ThrowIfNull(expr);
         var sb = new StringBuilder();
         AppendExpr(sb, expr);
         return sb.ToString();

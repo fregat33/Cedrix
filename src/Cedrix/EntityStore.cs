@@ -40,7 +40,7 @@ public sealed class EntityStore
     /// <returns>The store, or one diagnostic on the first error or the first validation failure.</returns>
     public static Result<EntityStore> FromJson(string json, CedarSchema schema)
     {
-        ArgumentNullException.ThrowIfNull(schema);
+        Guard.ThrowIfNull(schema);
         return Load(json, schema);
     }
 
@@ -73,13 +73,13 @@ public sealed class EntityStore
     /// <returns>The store, or one diagnostic on the first error or the first validation failure.</returns>
     public static Result<EntityStore> FromEntities(IEnumerable<Entity> entities, CedarSchema schema)
     {
-        ArgumentNullException.ThrowIfNull(schema);
+        Guard.ThrowIfNull(schema);
         return Build(entities, schema);
     }
 
     private static Result<EntityStore> Load(string json, CedarSchema? schema)
     {
-        ArgumentNullException.ThrowIfNull(json);
+        Guard.ThrowIfNull(json);
         using var document = JsonValueReader.ParseDocument(json, out var syntaxError);
         if (document is null)
         {
@@ -110,12 +110,12 @@ public sealed class EntityStore
 
     private static Result<EntityStore> Build(IEnumerable<Entity> entities, CedarSchema? schema)
     {
-        ArgumentNullException.ThrowIfNull(entities);
+        Guard.ThrowIfNull(entities);
         // The input is enumerated once, and each ancestor set is copied while its entity is the current one.
         var given = new List<RawEntity>();
         foreach (var entity in entities)
         {
-            ArgumentNullException.ThrowIfNull(entity, nameof(entities));
+            Guard.ThrowIfNull(entity, nameof(entities));
             given.Add(new RawEntity(entity.Uid, entity.Attributes, entity.Ancestors.ToArray(), entity.Tags));
         }
         return Assemble(CheckEntities(given), schema);
@@ -163,7 +163,7 @@ public sealed class EntityStore
             // so that the ancestors of a listed action are closed over the whole action hierarchy.
             foreach (var (uid, action) in schema.Actions)
             {
-                parentsOf.TryAdd(uid, action.MemberOf);
+                parentsOf.TryAdd(uid, action.MemberOf.ToArray());
             }
         }
 
@@ -218,7 +218,7 @@ public sealed class EntityStore
     /// <returns>True when the store has the entity.</returns>
     public bool TryGet(EntityUid uid, [NotNullWhen(true)] out Entity? entity)
     {
-        ArgumentNullException.ThrowIfNull(uid);
+        Guard.ThrowIfNull(uid);
         return _entities.TryGetValue(uid, out entity);
     }
 }

@@ -21,8 +21,8 @@ public static class Validator
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static ValidationResult Validate(PolicySet policies, CedarSchema schema)
     {
-        ArgumentNullException.ThrowIfNull(policies);
-        ArgumentNullException.ThrowIfNull(schema);
+        Guard.ThrowIfNull(policies);
+        Guard.ThrowIfNull(schema);
         var warnings = new List<ValidationError>();
         var errors = PolicyValidator.Validate(policies.Policies, policies.Source, schema, warnings);
         return new ValidationResult(errors, warnings);
@@ -39,8 +39,8 @@ public static class Validator
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static ValidationResult ValidateRequest(Request request, CedarSchema schema)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(schema);
+        Guard.ThrowIfNull(request);
+        Guard.ThrowIfNull(schema);
         var message = RequestEntityValidator.ValidateRequest(request, schema);
         return new ValidationResult(
             message is null ? [] : [new ValidationError(string.Empty, "requestValidation", message)],

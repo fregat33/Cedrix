@@ -171,7 +171,8 @@ internal struct KeyTracker
     public KeyTracker(int capacity)
     {
         _count = 0;
-        _set = capacity > LinearLimit ? new HashSet<string>(capacity, StringComparer.Ordinal) : null;
+        _set = capacity > LinearLimit ? new HashSet<string>(StringComparer.Ordinal) : null;
+        _set?.EnsureCapacity(capacity);
         _names = capacity > 0 ? System.Buffers.ArrayPool<string>.Shared.Rent(capacity) : null;
     }
 

@@ -27,7 +27,7 @@ public sealed record DatetimeValue(long Milliseconds) : ExtensionValue
     /// <returns>The datetime, or null when the text is invalid.</returns>
     public static DatetimeValue? Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         // The field widths and ranges below belong to the Std.Time patterns named in Datetime.lean, which are not in
         // spec/. Taken from spec/docs/_policies/syntax-datatypes.md, "datetime" (examples; the range runs from year
         // 0000 to 9999, so the year has exactly four digits) and syntax-operators.md, "datetime()".
@@ -112,18 +112,15 @@ public sealed record DatetimeValue(long Milliseconds) : ExtensionValue
                 return null;
             }
         }
-        // parse: the zoned time is normalised to UTC (local time minus the offset); datetime? checks Int64 range.
-        var value = ((Int128)DaysFromCivil(year, month, day) * DurationValue.MillisecondsPerDay)
+        // parse: the zoned time is normalised to UTC (local time minus the offset). datetime? checks the Int64 range;
+        // a four-digit year stays far inside it, so plain Int64 arithmetic is exact.
+        var value = (DaysFromCivil(year, month, day) * DurationValue.MillisecondsPerDay)
             + (hour * DurationValue.MillisecondsPerHour)
             + (minute * DurationValue.MillisecondsPerMinute)
             + (second * DurationValue.MillisecondsPerSecond)
             + millis
             - (offsetSeconds * DurationValue.MillisecondsPerSecond);
-        if (value < long.MinValue || value > long.MaxValue)
-        {
-            return null;
-        }
-        return new DatetimeValue((long)value);
+        return new DatetimeValue(value);
     }
 
     private static bool Digits(string s, int start, int count, out long value)

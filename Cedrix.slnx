@@ -10,6 +10,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cedrix.Conformance/Cedrix.Conformance.csproj" />
+    <Project Path="tests/Cedrix.Conformance.NetStandard/Cedrix.Conformance.NetStandard.csproj" />
     <Project Path="tests/Cedrix.Tests/Cedrix.Tests.csproj" />
+    <Project Path="tests/Cedrix.Tests.NetStandard/Cedrix.Tests.NetStandard.csproj" />
   </Folder>
 </Solution>

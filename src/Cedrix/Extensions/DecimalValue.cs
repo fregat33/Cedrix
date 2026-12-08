@@ -23,7 +23,7 @@ public sealed record DecimalValue(long Scaled) : ExtensionValue
     /// <returns>The decimal, or null when the text is invalid.</returns>
     public static DecimalValue? Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         var parts = text.Split('.');
         if (parts.Length != 2 || parts[0] == "-")
         {

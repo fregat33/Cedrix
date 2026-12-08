@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the sources of Cedrix.Conformance against the netstandard2.0 build of the library. Holds no source file. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);CEDRIX_NETSTANDARD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- NuGet takes this net10.0 project's dependencies from the library's net10.0 group, which is empty, so the
+         one package of the netstandard2.0 build that the runtime does not carry is named here. -->
+    <PackageReference Include="Microsoft.Bcl.HashCode" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Cedrix.Conformance\**\*.cs" Exclude="..\Cedrix.Conformance\bin\**;..\Cedrix.Conformance\obj\**" LinkBase="Conformance" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cedrix/Cedrix.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+</Project>

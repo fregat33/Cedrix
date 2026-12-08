@@ -9,18 +9,22 @@ namespace Cedrix.Extensions;
 /// </summary>
 public sealed record IpAddrValue : ExtensionValue
 {
-    private IpAddrValue(int version, UInt128 address, int? prefix)
+    private readonly Bits _address;
+
+    private IpAddrValue(int version, Bits address, int? prefix)
     {
         Version = version;
-        Address = address;
+        _address = address;
         Prefix = prefix;
     }
 
     /// <summary>4 or 6. Source: spec/lean/Cedar/Spec/Ext/IPAddr.lean, IPNet.V4 and IPNet.V6.</summary>
     public int Version { get; }
 
+#if NET
     /// <summary>The address bits; an IPv4 address uses the low 32 bits. Source: spec/lean/Cedar/Spec/Ext/IPAddr.lean, CIDR.addr.</summary>
-    public UInt128 Address { get; }
+    public UInt128 Address => new(_address.High, _address.Low);
+#endif
 
     /// <summary>
     /// The prefix length, or null when the value is a single address (a prefix equal to the width).
@@ -41,16 +45,16 @@ public sealed record IpAddrValue : ExtensionValue
     /// Source: spec/lean/Cedar/Spec/Ext/IPAddr.lean, IPNet.isLoopback, LOOP_BACK_CIDR_V4 and LOOP_BACK_CIDR_V6.
     /// </summary>
     public bool IsLoopback => IsIpv4
-        ? InRange(new IpAddrValue(4, (UInt128)0x7F000000u, 8))
-        : InRange(new IpAddrValue(6, UInt128.One, null));
+        ? InRange(new IpAddrValue(4, new Bits(0, 0x7F000000u), 8))
+        : InRange(new IpAddrValue(6, new Bits(0, 1), null));
 
     /// <summary>
     /// True when the value lies in <c>224.0.0.0/4</c> or <c>ff00::/8</c>.
     /// Source: spec/lean/Cedar/Spec/Ext/IPAddr.lean, IPNet.isMulticast, MULTICAST_CIDR_V4 and MULTICAST_CIDR_V6.
     /// </summary>
     public bool IsMulticast => IsIpv4
-        ? InRange(new IpAddrValue(4, (UInt128)0xE0000000u, 4))
-        : InRange(new IpAddrValue(6, new UInt128(0xFF00_0000_0000_0000UL, 0), 8));
+        ? InRange(new IpAddrValue(4, new Bits(0, 0xE0000000u), 4))
+        : InRange(new IpAddrValue(6, new Bits(0xFF00_0000_0000_0000UL, 0), 8));
 
     /// <summary>
     /// True when this range lies inside <paramref name="range"/>; false across versions.
@@ -60,27 +64,26 @@ public sealed record IpAddrValue : ExtensionValue
     /// <returns>Whether the range is included.</returns>
     public bool InRange(IpAddrValue range)
     {
-        ArgumentNullException.ThrowIfNull(range);
+        Guard.ThrowIfNull(range);
         if (Version != range.Version)
         {
             return false;
         }
         var (lo1, hi1) = Range();
         var (lo2, hi2) = range.Range();
-        return hi2 >= hi1 && lo1 >= lo2;
+        return hi2.IsAtLeast(hi1) && lo1.IsAtLeast(lo2);
     }
 
     /// <summary>
     /// The lowest and highest address of the range, host bits masked.
     /// Source: spec/lean/Cedar/Spec/Ext/IPAddr.lean, CIDR.subnetWidth and CIDR.range.
     /// </summary>
-    private (UInt128 Lo, UInt128 Hi) Range()
+    private (Bits Lo, Bits Hi) Range()
     {
         var hostBits = Prefix is { } p ? Width - p : 0;
-        // C# masks the shift count to 7 bits: a /0 IPv6 range (128 host bits) is handled explicitly.
-        var mask = hostBits == 128 ? UInt128.MaxValue : (UInt128.One << hostBits) - UInt128.One;
-        var lo = Address & ~mask;
-        return (lo, lo | mask);
+        var mask = Bits.LowOnes(hostBits);
+        var lo = new Bits(_address.High & ~mask.High, _address.Low & ~mask.Low);
+        return (lo, new Bits(lo.High | mask.High, lo.Low | mask.Low));
     }
 
     /// <summary>
@@ -90,7 +93,7 @@ public sealed record IpAddrValue : ExtensionValue
     /// <returns>The value, or null when the text is invalid.</returns>
     public static IpAddrValue? Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         return ParseNet(text, 4) ?? ParseNet(text, 6);
     }
 
@@ -145,7 +148,7 @@ public sealed record IpAddrValue : ExtensionValue
     }
 
     /// <summary>spec/lean/Cedar/Spec/Ext/IPAddr.lean, parseSegsV4: exactly 4 octets of at most 255.</summary>
-    private static UInt128? ParseSegsV4(string s)
+    private static Bits? ParseSegsV4(string s)
     {
         var segs = s.Split('.');
         if (segs.Length != 4)
@@ -161,14 +164,14 @@ public sealed record IpAddrValue : ExtensionValue
             }
             address = (address << 8) | (uint)n;
         }
-        return address;
+        return new Bits(0, address);
     }
 
     /// <summary>
     /// spec/lean/Cedar/Spec/Ext/IPAddr.lean, parseSegsV6: at most one <c>::</c>; fewer than 8 groups beside a
     /// <c>::</c>, which stands for the missing zero groups; exactly 8 groups without one.
     /// </summary>
-    private static UInt128? ParseSegsV6(string s)
+    private static Bits? ParseSegsV6(string s)
     {
         var halves = s.Split("::");
         List<ushort>? groups;
@@ -197,12 +200,13 @@ public sealed record IpAddrValue : ExtensionValue
         {
             return null;
         }
-        UInt128 address = 0;
+        ulong high = 0, low = 0;
         foreach (var g in groups)
         {
-            address = (address << 16) | g;
+            high = (high << 16) | (low >> 48);
+            low = (low << 16) | g;
         }
-        return address;
+        return new Bits(high, low);
     }
 
     /// <summary>spec/lean/Cedar/Spec/Ext/IPAddr.lean, parseNumSegsV6: empty text is no group; otherwise split on <c>:</c>.</summary>
@@ -254,5 +258,20 @@ public sealed record IpAddrValue : ExtensionValue
             n = n * 16 + d;
         }
         return (ushort)n;
+    }
+
+    /// <summary>128 address bits as two halves: netstandard2.0 has no 128-bit integer.</summary>
+    private readonly record struct Bits(ulong High, ulong Low)
+    {
+        /// <summary>The value whose lowest <paramref name="count"/> bits (0 to 128) are ones.</summary>
+        public static Bits LowOnes(int count) => count switch
+        {
+            // C# masks a ulong shift count to 6 bits: a full half is handled explicitly.
+            128 => new Bits(ulong.MaxValue, ulong.MaxValue),
+            >= 64 => new Bits((1UL << (count - 64)) - 1, ulong.MaxValue),
+            _ => new Bits(0, (1UL << count) - 1),
+        };
+
+        public bool IsAtLeast(Bits other) => High != other.High ? High > other.High : Low >= other.Low;
     }
 }

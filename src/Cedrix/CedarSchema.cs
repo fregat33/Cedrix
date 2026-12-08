@@ -37,7 +37,7 @@ public sealed class CedarSchema
     /// </returns>
     public static Result<CedarSchema> Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         var errors = SchemaParser.Parse(text, out var namespaces);
         if (errors.Count > 0)
         {
@@ -58,7 +58,7 @@ public sealed class CedarSchema
     /// </returns>
     public static Result<CedarSchema> FromJson(string json)
     {
-        ArgumentNullException.ThrowIfNull(json);
+        Guard.ThrowIfNull(json);
         var diagnostic = JsonSchemaReader.Read(json, out var namespaces);
         if (diagnostic is not null)
         {

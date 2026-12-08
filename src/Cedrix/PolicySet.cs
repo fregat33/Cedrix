@@ -43,7 +43,7 @@ public sealed class PolicySet
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public static Result<PolicySet> Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        Guard.ThrowIfNull(text);
         var parsed = PolicyParser.ParsePolicies(text, out var source);
         return parsed.IsSuccess
             ? Result<PolicySet>.Success(new PolicySet(parsed.Value!, source))
@@ -64,7 +64,7 @@ public sealed class PolicySet
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
     public static Result<PolicySet> FromJson(string json)
     {
-        ArgumentNullException.ThrowIfNull(json);
+        Guard.ThrowIfNull(json);
         var read = JsonPolicyReader.ReadPolicySet(json);
         return read.IsSuccess
             ? Result<PolicySet>.Success(new PolicySet(read.Value!, SourceMap.Empty))
