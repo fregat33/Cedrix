@@ -79,7 +79,6 @@ public class PolicyParserTests
     [InlineData("M13", P + ";\nforbid(principal, action, resource) when { };", 2, 44)]
     [InlineData("M15", "@a(\"x\") @a(\"y\") permit(principal, action, resource);", 1, 9)]
     [InlineData("M16", W + "1 < 2 < 3 };", 1, 50)]
-    [InlineData("slot", "permit(principal == ?principal, action, resource);", 1, 21)]
     [InlineData("star escape in STR", W + "\"a\\*\" };", 1, 44)]
     [InlineData("surrogate escape", W + "\"\\u{D800}\" };", 1, 44)]
     [InlineData("escape above 10FFFF", W + "\"\\u{110000}\" };", 1, 44)]

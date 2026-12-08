@@ -61,11 +61,11 @@ public static class SyntaxPrinter
                 break;
             case ScopeConstraintKind.Equal:
                 sb.Append(" == ");
-                AppendEntity(sb, scope.Entity!);
+                AppendTarget(sb, variable, scope);
                 break;
             case ScopeConstraintKind.In:
                 sb.Append(" in ");
-                AppendEntity(sb, scope.Entity!);
+                AppendTarget(sb, variable, scope);
                 break;
             case ScopeConstraintKind.Is:
                 sb.Append(" is ");
@@ -75,10 +75,23 @@ public static class SyntaxPrinter
                 sb.Append(" is ");
                 AppendPath(sb, scope.EntityType!);
                 sb.Append(" in ");
-                AppendEntity(sb, scope.Entity!);
+                AppendTarget(sb, variable, scope);
                 break;
         }
         sb.Append(')');
+    }
+
+    // The entity of a constraint, or its slot (spec/docs/_policies/templates.md); the printed form is a Cedrix choice.
+    private static void AppendTarget(StringBuilder sb, string variable, ScopeConstraint scope)
+    {
+        if (scope.IsSlot)
+        {
+            sb.Append('?').Append(variable);
+        }
+        else
+        {
+            AppendEntity(sb, scope.Entity!);
+        }
     }
 
     private static void AppendAction(StringBuilder sb, ActionConstraint action)

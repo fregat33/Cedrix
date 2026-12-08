@@ -14,7 +14,10 @@ public enum Effect
 }
 
 /// <summary>A policy (spec/docs/_policies/syntax-grammar.md, "Policy").</summary>
-/// <param name="Id">The policy id, <c>policy0</c>, <c>policy1</c>, ... by position in the text.</param>
+/// <param name="Id">
+/// The policy id: <c>policy0</c>, <c>policy1</c>, ... by position in the text for a parsed statement (Cedrix choice),
+/// the link id for a template-linked policy (spec/lean/Cedar/Spec/Template.lean, Template.link?).
+/// </param>
 /// <param name="Effect">The effect.</param>
 /// <param name="Annotations">The annotations in source order.</param>
 /// <param name="Principal">The principal constraint of the scope.</param>
@@ -64,8 +67,16 @@ public enum ScopeConstraintKind
 /// </summary>
 /// <param name="Kind">The form of the constraint.</param>
 /// <param name="EntityType">The type path after <c>is</c>; null unless the kind is Is or IsIn.</param>
-/// <param name="Entity">The entity after <c>==</c> or <c>in</c>; null when the kind is Any or Is.</param>
-public sealed record ScopeConstraint(ScopeConstraintKind Kind, IReadOnlyList<string>? EntityType, EntityReference? Entity);
+/// <param name="Entity">The entity after <c>==</c> or <c>in</c>; null when the kind is Any or Is, and for a slot.</param>
+public sealed record ScopeConstraint(ScopeConstraintKind Kind, IReadOnlyList<string>? EntityType, EntityReference? Entity)
+{
+    /// <summary>
+    /// True when a template slot stands after <c>==</c> or <c>in</c>: <c>?principal</c> in a principal constraint,
+    /// <c>?resource</c> in a resource constraint (spec/docs/_policies/templates.md). The kind is then Equal, In or IsIn
+    /// and <see cref="Entity"/> is null.
+    /// </summary>
+    public bool IsSlot { get; init; }
+}
 
 /// <summary>The form of an action constraint.</summary>
 public enum ActionConstraintKind
