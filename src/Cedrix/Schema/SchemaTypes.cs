@@ -93,7 +93,14 @@ public sealed record EntityTypeSchema(
 #endif
     RecordType Attributes,
     SchemaType? Tags,
-    IReadOnlyList<string>? EnumIds);
+    IReadOnlyList<string>? EnumIds)
+{
+    /// <summary>
+    /// True for an <c>external entity</c> declaration: the schema uses the type without defining it
+    /// (spec/docs/_schema/human-readable-schema.md, "Entity type"). Such a type has parents only.
+    /// </summary>
+    public bool IsExternal { get; init; }
+}
 
 /// <summary>An action definition (Types.lean, ActionSchemaEntry).</summary>
 /// <param name="Uid">The action entity, for example <c>EntityUid("App::Action", "read")</c>.</param>
@@ -110,4 +117,11 @@ public sealed record ActionSchema(
 #endif
     IReadOnlyList<string> PrincipalTypes,
     IReadOnlyList<string> ResourceTypes,
-    RecordType Context);
+    RecordType Context)
+{
+    /// <summary>
+    /// True for an <c>external action</c> declaration: the schema uses the action without defining it
+    /// (spec/docs/_schema/human-readable-schema.md, "Actions"). Such an action has parents only.
+    /// </summary>
+    public bool IsExternal { get; init; }
+}

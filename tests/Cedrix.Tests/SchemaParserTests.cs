@@ -173,11 +173,86 @@ public class SchemaParserTests
     [InlineData("entity E; action a appliesTo { principal: [E] };", 1, 20)]
     [InlineData("entity E;\nentity F", 2, 9)]
     [InlineData("entity E; action a appliesTo { principal: [], resource: E };", 1, 32)]
-    [InlineData("external entity E;", 1, 1)]
+    [InlineData("external type T = Long;", 1, 10)]
+    [InlineData("external entity E = { a: Long };", 1, 19)]
+    [InlineData("external entity E enum [\"a\"];", 1, 19)]
+    [InlineData("external entity E tags String;", 1, 19)]
+    [InlineData("entity U; external action a appliesTo { principal: U, resource: U };", 1, 29)]
+    [InlineData("external entity E; entity E;", 1, 27)]
+    [InlineData("external entity E; external entity E;", 1, 36)]
+    [InlineData("external entity E in [Nope];", 1, 23)]
     public void ErrorsHaveOneDiagnosticAtTheToken(string text, int line, int column)
     {
         var d = Fails(text);
         Assert.Equal((line, column), (d.Line, d.Column));
+    }
+
+    [Fact]
+    public void ExternalEntityTypes()
+    {
+        var s = Ok("external entity Team in [Organization]; external entity Organization; entity User { team: Team };");
+        var team = s.EntityTypes["Team"];
+        Assert.True(team.IsExternal);
+        Assert.Equal(new[] { "Organization" }, team.MemberOfTypes.ToArray());
+        var organization = s.EntityTypes["Organization"];
+        Assert.True(organization.IsExternal);
+        Assert.Empty(organization.MemberOfTypes);
+        foreach (var external in new[] { team, organization })
+        {
+            Assert.Empty(external.Attributes.Attributes);
+            Assert.Null(external.Tags);
+            Assert.Null(external.EnumIds);
+        }
+        Assert.False(s.EntityTypes["User"].IsExternal);
+        Assert.False(s.IsComplete);
+    }
+
+    [Fact]
+    public void ExternalActions()
+    {
+        var s = Ok("entity User; external action ReadActions; external action \"view doc\", edit in [ReadActions];");
+        var group = new EntityUid("Action", "ReadActions");
+        Assert.Equal(3, s.Actions.Count);
+        Assert.True(s.Actions[group].IsExternal);
+        Assert.Empty(s.Actions[group].MemberOf);
+        foreach (var id in new[] { "view doc", "edit" })
+        {
+            var action = s.Actions[new EntityUid("Action", id)];
+            Assert.True(action.IsExternal);
+            Assert.Equal(new[] { group }, action.MemberOf.ToArray());
+            Assert.Empty(action.PrincipalTypes);
+            Assert.Empty(action.ResourceTypes);
+            Assert.Empty(action.Context.Attributes);
+        }
+        Assert.False(s.IsComplete);
+    }
+
+    [Fact]
+    public void ExternalDeclarationsInANamespace()
+    {
+        var s = Ok("namespace N { external entity A, B; @doc(\"x\") external action a; }");
+        Assert.Equal(new[] { "N::A", "N::B" }, s.EntityTypes.Keys.Order(StringComparer.Ordinal).ToArray());
+        Assert.All(s.EntityTypes.Values, e => Assert.True(e.IsExternal));
+        var action = Assert.Single(s.Actions);
+        Assert.Equal(new EntityUid("N::Action", "a"), action.Key);
+        Assert.True(action.Value.IsExternal);
+        Assert.False(s.IsComplete);
+    }
+
+    [Fact]
+    public void SchemaWithoutExternalIsComplete()
+    {
+        var s = Ok("entity A, B in [C]; entity C; action \"a b\", c appliesTo { principal: A, resource: B };");
+        Assert.True(s.IsComplete);
+        Assert.All(s.EntityTypes.Values, e => Assert.False(e.IsExternal));
+        Assert.All(s.Actions.Values, a => Assert.False(a.IsExternal));
+    }
+
+    [Fact]
+    public void ExternalFollowedByAnotherWordSaysWhatIsExpected()
+    {
+        var d = Fails("external type T = Long;");
+        Assert.Equal("expected 'entity' or 'action' after 'external' but found 'type'", d.Message);
     }
 
     private static (int Line, int Column)[] Positions(string text)
