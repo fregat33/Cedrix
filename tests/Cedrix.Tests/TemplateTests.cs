@@ -198,19 +198,4 @@ public class TemplateTests
         Assert.Equal("link1", error.PolicyId);
         Assert.Equal(new SourcePosition(line, column), error.Position);
     }
-
-    [Fact]
-    public void ToJsonRejectsASetWithATemplate()
-    {
-        var set = Parsed(PrincipalTemplate);
-
-        foreach (var candidate in new[] { set, Linked(set, "policy0", "link1", Alice) })
-        {
-            var exception = Assert.Throws<NotSupportedException>(() => candidate.ToJson());
-            Assert.Equal("a policy set with templates has no JSON form yet", exception.Message);
-        }
-
-        var json = Parsed("permit(principal, action, resource);").ToJson();
-        Assert.Equal("policy0", Assert.Single(PolicySet.FromJson(json).Value!.Policies).Id);
-    }
 }

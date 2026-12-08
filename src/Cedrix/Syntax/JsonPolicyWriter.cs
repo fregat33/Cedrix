@@ -28,8 +28,14 @@ internal static class JsonPolicyWriter
         ".", "has", "is", "like", "if-then-else", "Set", "Record",
     };
 
-    /// <summary>Writes a policy set with every policy as a static policy under its id, in order, and no templates.</summary>
-    internal static string WriteSet(IReadOnlyList<Policy> policies)
+    /// <summary>
+    /// Writes a policy set: the static policies and the templates under their ids, and the template links, each in order
+    /// (spec/docs/_policies/json-format.md, "Representing a policy set with JSON").
+    /// </summary>
+    internal static string WriteSet(
+        IEnumerable<Policy> policies,
+        IReadOnlyList<Policy> templates,
+        IEnumerable<(string TemplateId, string NewId, EntityReference? Principal, EntityReference? Resource)> links)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
@@ -43,8 +49,31 @@ internal static class JsonPolicyWriter
             }
             writer.WriteEndObject();
             writer.WriteStartObject("templates");
+            foreach (var template in templates)
+            {
+                writer.WritePropertyName(template.Id);
+                WritePolicy(writer, template);
+            }
             writer.WriteEndObject();
+            // spec/docs/_policies/json-format.md, "templateLinks": templateId, newId and values.
             writer.WriteStartArray("templateLinks");
+            foreach (var link in links)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("templateId", link.TemplateId);
+                writer.WriteString("newId", link.NewId);
+                writer.WriteStartObject("values");
+                if (link.Principal is not null)
+                {
+                    WriteEntityProperty(writer, "?principal", link.Principal);
+                }
+                if (link.Resource is not null)
+                {
+                    WriteEntityProperty(writer, "?resource", link.Resource);
+                }
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+            }
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
@@ -56,11 +85,11 @@ internal static class JsonPolicyWriter
         w.WriteStartObject();
         w.WriteString("effect", policy.Effect == Effect.Permit ? "permit" : "forbid");
         w.WritePropertyName("principal");
-        WriteScope(w, policy.Principal);
+        WriteScope(w, policy.Principal, "?principal");
         w.WritePropertyName("action");
         WriteAction(w, policy.Action);
         w.WritePropertyName("resource");
-        WriteScope(w, policy.Resource);
+        WriteScope(w, policy.Resource, "?resource");
         w.WriteStartArray("conditions");
         foreach (var condition in policy.Conditions)
         {
@@ -83,7 +112,20 @@ internal static class JsonPolicyWriter
         w.WriteEndObject();
     }
 
-    private static void WriteScope(Utf8JsonWriter w, ScopeConstraint scope)
+    // spec/docs/_policies/json-format.md, "Entity and slot values": a slot is written in place of the entity.
+    private static void WriteTarget(Utf8JsonWriter w, ScopeConstraint scope, string slotName)
+    {
+        if (scope.IsSlot)
+        {
+            w.WriteString("slot", slotName);
+        }
+        else
+        {
+            WriteEntityProperty(w, "entity", scope.Entity!);
+        }
+    }
+
+    private static void WriteScope(Utf8JsonWriter w, ScopeConstraint scope, string slotName)
     {
         w.WriteStartObject();
         switch (scope.Kind)
@@ -93,11 +135,11 @@ internal static class JsonPolicyWriter
                 break;
             case ScopeConstraintKind.Equal:
                 w.WriteString("op", "==");
-                WriteEntityProperty(w, "entity", scope.Entity!);
+                WriteTarget(w, scope, slotName);
                 break;
             case ScopeConstraintKind.In:
                 w.WriteString("op", "in");
-                WriteEntityProperty(w, "entity", scope.Entity!);
+                WriteTarget(w, scope, slotName);
                 break;
             case ScopeConstraintKind.Is:
                 w.WriteString("op", "is");
@@ -107,7 +149,7 @@ internal static class JsonPolicyWriter
                 w.WriteString("op", "is");
                 w.WriteString("entity_type", string.Join("::", scope.EntityType!));
                 w.WriteStartObject("in");
-                WriteEntityProperty(w, "entity", scope.Entity!);
+                WriteTarget(w, scope, slotName);
                 w.WriteEndObject();
                 break;
         }

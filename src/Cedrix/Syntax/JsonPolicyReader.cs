@@ -21,8 +21,15 @@ internal static class JsonPolicyReader
         "toMilliseconds", "toSeconds", "toMinutes", "toHours", "toDays",
     };
 
-    /// <summary>Reads a policy set or a single policy; the failure carries one diagnostic.</summary>
-    public static Result<IReadOnlyList<Policy>> ReadPolicySet(string json)
+    /// <summary>Applies one template link; gives null, or the message that says why the link is refused.</summary>
+    internal delegate string? Linker(string templateId, string newId, EntityReference? principal, EntityReference? resource);
+
+    /// <summary>
+    /// Reads a policy set or a single policy; the failure carries one diagnostic. Gives the static policies and the
+    /// templates (those with a slot). When the document has template links, <paramref name="startLinking"/> is called
+    /// once with these statements, and the linker it returns once per link, in array order.
+    /// </summary>
+    public static Result<IReadOnlyList<Policy>> ReadPolicySet(string json, Func<IReadOnlyList<Policy>, Linker> startLinking)
     {
         using var document = StrictJson.ParseDocument(json, out var syntaxError);
         if (document is null)
@@ -31,7 +38,7 @@ internal static class JsonPolicyReader
         }
         try
         {
-            var policies = ReadRoot(document.RootElement);
+            var policies = ReadRoot(document.RootElement, startLinking);
             return Result<IReadOnlyList<Policy>>.Success(policies.AsReadOnly());
         }
         catch (JsonPolicyException e)
@@ -40,13 +47,13 @@ internal static class JsonPolicyReader
         }
     }
 
-    private static List<Policy> ReadRoot(JsonElement root)
+    private static List<Policy> ReadRoot(JsonElement root, Func<IReadOnlyList<Policy>, Linker> startLinking)
     {
         var fields = Fields.Read(root, string.Empty);
         // Cedrix choice: "staticPolicies" makes a policy set, "effect" a single policy.
         if (fields.Has("staticPolicies"))
         {
-            return ReadSet(fields);
+            return ReadSet(fields, startLinking);
         }
         if (fields.Has("effect"))
         {
@@ -57,7 +64,7 @@ internal static class JsonPolicyReader
     }
 
     // spec/docs/_policies/json-format.md, "Representing a policy set with JSON" (line 1204).
-    private static List<Policy> ReadSet(Fields fields)
+    private static List<Policy> ReadSet(Fields fields, Func<IReadOnlyList<Policy>, Linker> startLinking)
     {
         fields.Only("staticPolicies", "templates", "templateLinks");
 
@@ -66,27 +73,111 @@ internal static class JsonPolicyReader
         var policies = new List<Policy>();
         foreach (var (id, element) in map.Entries)
         {
-            policies.Add(ReadPolicy(id, element, Join("staticPolicies", id)));
+            var path = Join("staticPolicies", id);
+            var policy = ReadPolicy(id, element, path);
+            // spec/docs/_policies/json-format.md, "staticPolicies": a template here is an error.
+            RejectStaticSlot(policy.Principal, path, "principal");
+            RejectStaticSlot(policy.Resource, path, "resource");
+            policies.Add(policy);
         }
 
-        // line 1289 and 1293: templates and links need slots; Cedrix choice: only empty ones are accepted.
-        if (fields.Has("templates") && Fields.Read(fields.Get("templates"), "templates").Entries.Count > 0)
+        // spec/docs/_policies/json-format.md, "templates": a map from policy id to template.
+        if (fields.Has("templates"))
         {
-            throw new JsonPolicyException("templates", "templates are not supported");
+            var templates = Fields.Read(fields.Get("templates"), "templates").Entries;
+            if (templates.Count > 0)
+            {
+                var staticIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var policy in policies)
+                {
+                    staticIds.Add(policy.Id);
+                }
+                foreach (var (id, element) in templates)
+                {
+                    var path = Join("templates", id);
+                    // Cedrix choice: an id names one static policy or one template.
+                    if (staticIds.Contains(id))
+                    {
+                        throw new JsonPolicyException(path, $"the policy id '{id}' is already in use");
+                    }
+                    var template = ReadPolicy(id, element, path);
+                    // Cedrix choice: an entry of "templates" without a slot is an error.
+                    if (!template.Principal.IsSlot && !template.Resource.IsSlot)
+                    {
+                        throw new JsonPolicyException(path, "a template needs a slot");
+                    }
+                    policies.Add(template);
+                }
+            }
         }
+
         if (fields.Has("templateLinks"))
         {
-            var links = fields.Get("templateLinks");
-            if (links.ValueKind != JsonValueKind.Array)
-            {
-                throw new JsonPolicyException("templateLinks", "expected a JSON array");
-            }
-            if (links.GetArrayLength() > 0)
-            {
-                throw new JsonPolicyException("templateLinks", "templates are not supported");
-            }
+            ReadLinks(fields.Get("templateLinks"), policies, startLinking);
         }
         return policies;
+    }
+
+    // spec/docs/_policies/json-format.md, "staticPolicies": the error names the "slot" key.
+    private static void RejectStaticSlot(ScopeConstraint scope, string path, string key)
+    {
+        if (scope.IsSlot)
+        {
+            var at = Join(path, key);
+            if (scope.Kind == ScopeConstraintKind.IsIn)
+            {
+                at = Join(at, "in");
+            }
+            throw new JsonPolicyException(Join(at, "slot"), "a static policy must not have a slot");
+        }
+    }
+
+    // spec/docs/_policies/json-format.md, "templateLinks": an array of objects with templateId, newId and values.
+    private static void ReadLinks(JsonElement links, List<Policy> statements, Func<IReadOnlyList<Policy>, Linker> startLinking)
+    {
+        if (links.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonPolicyException("templateLinks", "expected a JSON array");
+        }
+        Linker? link = null;
+        var index = 0;
+        foreach (var item in links.EnumerateArray())
+        {
+            var path = "templateLinks[" + index + "]";
+            index++;
+            var fields = Fields.Read(item, path);
+            fields.Only("templateId", "newId", "values");
+            var templateId = ReadString(fields.Require("templateId"), path, "templateId");
+            var newId = ReadString(fields.Require("newId"), path, "newId");
+
+            // spec/docs/_policies/json-format.md, "templateLinks": values maps ?principal or ?resource to an entity.
+            var valuesPath = Join(path, "values");
+            EntityReference? principal = null;
+            EntityReference? resource = null;
+            foreach (var (slot, value) in Fields.Read(fields.Require("values"), valuesPath).Entries)
+            {
+                if (slot != "?principal" && slot != "?resource")
+                {
+                    throw new JsonPolicyException(valuesPath, $"unknown slot \"{slot}\"");
+                }
+                var entity = ReadEntity(value, valuesPath + "." + slot);
+                if (slot == "?principal")
+                {
+                    principal = entity;
+                }
+                else
+                {
+                    resource = entity;
+                }
+            }
+
+            // A link is refused for the reasons PolicySet.Link has (spec/lean/Cedar/Spec/Template.lean, linkPolicy?).
+            link ??= startLinking(statements);
+            if (link(templateId, newId, principal, resource) is { } error)
+            {
+                throw new JsonPolicyException(path, error);
+            }
+        }
     }
 
     // spec/docs/_policies/json-format.md, "Overview" (line 85): the keys of a policy.
@@ -172,11 +263,11 @@ internal static class JsonPolicyReader
             case "==":
                 // line 135: entity (or slot).
                 fields.Only("op", "entity", "slot");
-                return new ScopeConstraint(ScopeConstraintKind.Equal, null, ReadEntityOrSlot(fields, path, slotName));
+                return Constraint(ScopeConstraintKind.Equal, null, ReadEntityOrSlot(fields, path, slotName));
             case "in":
                 // line 176: entity (or slot).
                 fields.Only("op", "entity", "slot");
-                return new ScopeConstraint(ScopeConstraintKind.In, null, ReadEntityOrSlot(fields, path, slotName));
+                return Constraint(ScopeConstraintKind.In, null, ReadEntityOrSlot(fields, path, slotName));
             case "is":
                 {
                     // line 218: entity_type, and optionally "in" with entity (or slot).
@@ -189,8 +280,7 @@ internal static class JsonPolicyReader
                     var inPath = Join(path, "in");
                     var inFields = Fields.Read(fields.Get("in"), inPath);
                     inFields.Only("entity", "slot");
-                    return new ScopeConstraint(
-                        ScopeConstraintKind.IsIn, type, ReadEntityOrSlot(inFields, inPath, slotName));
+                    return Constraint(ScopeConstraintKind.IsIn, type, ReadEntityOrSlot(inFields, inPath, slotName));
                 }
             default:
                 throw new JsonPolicyException(Join(path, "op"), $"unknown op \"{op}\"");
@@ -250,8 +340,13 @@ internal static class JsonPolicyReader
         }
     }
 
-    // spec/docs/_policies/json-format.md, "Entity and slot values" (line 572): one of entity and slot.
-    private static EntityReference ReadEntityOrSlot(Fields fields, string path, string slotName)
+    // A constraint after == or in: without an entity it holds a slot.
+    // spec/docs/_policies/json-format.md, "Entity and slot values" (line 572).
+    private static ScopeConstraint Constraint(ScopeConstraintKind kind, string[]? type, EntityReference? entity) =>
+        new(kind, type, entity) { IsSlot = entity is null };
+
+    // spec/docs/_policies/json-format.md, "Entity and slot values" (line 572): one of entity and slot; null for the slot.
+    private static EntityReference? ReadEntityOrSlot(Fields fields, string path, string slotName)
     {
         if (fields.Has("entity") == fields.Has("slot"))
         {
@@ -261,10 +356,9 @@ internal static class JsonPolicyReader
         {
             return ReadEntity(fields.Get("entity"), Join(path, "entity"));
         }
-        // line 586, "slot": a template slot; Cedrix choice: the text parser rejects slots too.
+        // line 586, "slot": a template slot; line 589: ?principal only in principal, ?resource only in resource.
         var slot = ReadString(fields.Get("slot"), path, "slot");
-        throw new JsonPolicyException(
-            Join(path, "slot"), slot == slotName ? $"the slot {slot} is not supported (templates are not supported)" : $"unknown slot \"{slot}\"");
+        return slot == slotName ? null : throw new JsonPolicyException(Join(path, "slot"), $"unknown slot \"{slot}\"");
     }
 
     // spec/docs/_policies/json-format.md, "entity" (line 576): an object with the string keys type and id;
@@ -328,8 +422,8 @@ internal static class JsonPolicyReader
         switch (key)
         {
             case "Slot":
-                // line 845; Cedrix choice: slots are rejected.
-                throw new JsonPolicyException(at, "slots are not supported (templates are not supported)");
+                // spec/docs/_policies/json-format.md, lines 845-847: a slot is not valid in a condition.
+                throw new JsonPolicyException(at, "a slot is not valid in a condition");
             case "!":
                 // line 850.
                 return new UnaryExpr(UnaryOperator.Not, ReadArg(value, at));

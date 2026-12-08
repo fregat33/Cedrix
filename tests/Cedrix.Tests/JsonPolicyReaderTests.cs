@@ -342,28 +342,10 @@ public class JsonPolicyReaderTests
             "conditions[0].body.has.attr: the attribute path must not be empty");
 
     [Fact]
-    public void RejectsNonEmptyTemplates() =>
-        FailsWith(
-            """{"staticPolicies":{},"templates":{"t":""" + AllScope + """[]}},"templateLinks":[]}""",
-            "templates: templates are not supported");
-
-    [Fact]
-    public void RejectsNonEmptyTemplateLinks() =>
-        FailsWith(
-            """{"staticPolicies":{},"templateLinks":[{"templateId":"t","newId":"p","values":{}}]}""",
-            "templateLinks: templates are not supported");
-
-    [Fact]
     public void RejectsASlotInTheBodyOfAStaticPolicy() =>
         FailsWith(
             AllScope + """[{"kind":"when","body":{"Slot":"?principal"}}]}""",
-            "conditions[0].body.Slot: slots are not supported (templates are not supported)");
-
-    [Fact]
-    public void RejectsASlotInTheScopeOfAStaticPolicy() =>
-        FailsWith(
-            """{"effect":"permit","principal":{"op":"==","slot":"?principal"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[]}""",
-            "principal.slot: the slot ?principal is not supported (templates are not supported)");
+            "conditions[0].body.Slot: a slot is not valid in a condition");
 
     [Fact]
     public void RejectsAnInvalidEntityTypeName() =>

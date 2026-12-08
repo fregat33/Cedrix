@@ -4,7 +4,7 @@ using Cedrix.Syntax;
 namespace Cedrix;
 
 /// <summary>
-/// An ordered set of Cedar policies and policy templates, parsed from policy text.
+/// An ordered set of Cedar policies and policy templates, parsed from policy text or read from JSON.
 /// </summary>
 public sealed class PolicySet
 {
@@ -43,6 +43,31 @@ public sealed class PolicySet
         LinkedTemplates = Append(previous.LinkedTemplates, template);
         Lowered = Append(previous.Lowered, Evaluation.Lowering.Policy(linked));
         Source = previous.Source;
+    }
+
+    // The set of a JSON document with all its links added at once: Link copies the set, which is quadratic over many links.
+    private PolicySet(JsonLinks links)
+    {
+        var set = links.Set;
+        Policies = Concat(set.Policies, links.Policies).AsReadOnly();
+        Templates = set.Templates;
+        TemplateLinks = links.Links.AsReadOnly();
+        LinkedTemplates = links.LinkedTemplates;
+        var lowered = new List<Evaluation.Expr>(set.Lowered);
+        foreach (var policy in links.Policies)
+        {
+            lowered.Add(Evaluation.Lowering.Policy(policy));
+        }
+        Lowered = lowered;
+        Source = set.Source;
+    }
+
+    private static List<Policy> Concat(IReadOnlyList<Policy> first, List<Policy> second)
+    {
+        var result = new List<Policy>(first.Count + second.Count);
+        result.AddRange(first);
+        result.AddRange(second);
+        return result;
     }
 
     /// <summary>The policies lowered once, in the order of <see cref="Policies"/>.</summary>
@@ -96,44 +121,58 @@ public sealed class PolicySet
         Guard.ThrowIfNull(templateId);
         Guard.ThrowIfNull(newId);
         var template = Find(Templates, templateId);
+        var idInUse = Find(Policies, newId) is not null || Find(Templates, newId) is not null;
+        var error = Refusal(template, idInUse, templateId, newId, principal, resource);
+        if (error is not null)
+        {
+            return Result<PolicySet>.Failure(new Diagnostic(error, 0, 0));
+        }
+
+        var linked = Instantiate(template!, newId, principal, resource);
+        return Result<PolicySet>.Success(
+            new PolicySet(this, template!, linked, new TemplateLink(templateId, newId, principal, resource)));
+    }
+
+    // Why a link is refused, or null; the order of the checks is that of the documentation of Link.
+    private static string? Refusal(
+        Policy? template, bool idInUse, string templateId, string newId, EntityUid? principal, EntityUid? resource)
+    {
         if (template is null)
         {
-            return LinkError("template '" + templateId + "' not found");
+            return "template '" + templateId + "' not found";
         }
-        if (Find(Policies, newId) is not null || Find(Templates, newId) is not null)
+        if (idInUse)
         {
-            return LinkError("the policy id '" + newId + "' is already in use");
+            return "the policy id '" + newId + "' is already in use";
         }
         if (template.Principal.IsSlot && principal is null)
         {
-            return LinkError("the template '" + templateId + "' needs a value for ?principal");
+            return "the template '" + templateId + "' needs a value for ?principal";
         }
         if (template.Resource.IsSlot && resource is null)
         {
-            return LinkError("the template '" + templateId + "' needs a value for ?resource");
+            return "the template '" + templateId + "' needs a value for ?resource";
         }
         if (!template.Principal.IsSlot && principal is not null)
         {
-            return LinkError("the template '" + templateId + "' has no slot ?principal");
+            return "the template '" + templateId + "' has no slot ?principal";
         }
         if (!template.Resource.IsSlot && resource is not null)
         {
-            return LinkError("the template '" + templateId + "' has no slot ?resource");
+            return "the template '" + templateId + "' has no slot ?resource";
         }
-
-        var linked = new Policy(
-            newId,
-            template.Effect,
-            template.Annotations,
-            Fill(template.Principal, principal),
-            template.Action,
-            Fill(template.Resource, resource),
-            template.Conditions);
-        return Result<PolicySet>.Success(
-            new PolicySet(this, template, linked, new TemplateLink(templateId, newId, principal, resource)));
+        return null;
     }
 
-    private static Result<PolicySet> LinkError(string message) => Result<PolicySet>.Failure(new Diagnostic(message, 0, 0));
+    // spec/lean/Cedar/Spec/Template.lean, Template.link?.
+    private static Policy Instantiate(Policy template, string newId, EntityUid? principal, EntityUid? resource) => new(
+        newId,
+        template.Effect,
+        template.Annotations,
+        Fill(template.Principal, principal),
+        template.Action,
+        Fill(template.Resource, resource),
+        template.Conditions);
 
     private static Policy? Find(IReadOnlyList<Policy> policies, string id)
     {
@@ -191,8 +230,10 @@ public sealed class PolicySet
     /// <summary>
     /// Reads policies in the Cedar JSON policy format (spec/docs/_policies/json-format.md) into the same syntax trees
     /// as <see cref="Parse"/>. Two shapes are accepted: a policy set, an object with the key <c>staticPolicies</c>
-    /// (the ids are its keys in document order; <c>templates</c> and <c>templateLinks</c> must be missing or empty),
-    /// and a single policy, an object with the key <c>effect</c> (id <c>policy0</c>). Slots and templates are not supported.
+    /// (the ids are its keys in document order; the optional <c>templates</c> maps ids to templates, and the optional
+    /// <c>templateLinks</c> are applied in array order by the rules of <see cref="Link"/>),
+    /// and a single policy, an object with the key <c>effect</c> (id <c>policy0</c>; with a slot it is a template).
+    /// The slots <c>?principal</c> and <c>?resource</c> stand only in the principal and resource scope of a template.
     /// Stops at the first error and reports it as exactly one diagnostic: invalid JSON has a 1-based line and column;
     /// any other error has line 0 and column 0 and a message that starts with the JSON path of the error
     /// (for example <c>staticPolicies.policy0.conditions[0].body: ...</c>, <c>$</c> for the document itself).
@@ -203,16 +244,23 @@ public sealed class PolicySet
     public static Result<PolicySet> FromJson(string json)
     {
         Guard.ThrowIfNull(json);
-        var read = JsonPolicyReader.ReadPolicySet(json);
-        return read.IsSuccess
-            ? Result<PolicySet>.Success(new PolicySet(read.Value!, SourceMap.Empty))
-            : Result<PolicySet>.Failure(read.Diagnostics[0]);
+        JsonLinks? links = null;
+        var read = JsonPolicyReader.ReadPolicySet(
+            json, statements => (links = new JsonLinks(new PolicySet(statements, SourceMap.Empty))).Add);
+        if (!read.IsSuccess)
+        {
+            return Result<PolicySet>.Failure(read.Diagnostics[0]);
+        }
+        return Result<PolicySet>.Success(
+            links is null ? new PolicySet(read.Value!, SourceMap.Empty) : new PolicySet(links));
     }
 
     /// <summary>
-    /// Writes the set in the Cedar JSON policy format (spec/docs/_policies/json-format.md), indented. Lines end with <c>\n</c> on every platform. Every policy of the
-    /// set is written as a static policy under its <see cref="Policy.Id"/>, in the order of <see cref="Policies"/>,
-    /// followed by <c>"templates": {}</c> and <c>"templateLinks": []</c>. An empty set gives those three keys with empty values.
+    /// Writes the set in the Cedar JSON policy format (spec/docs/_policies/json-format.md), indented. Lines end with <c>\n</c> on every platform.
+    /// The static policies are written under <c>staticPolicies</c> and the <see cref="Templates"/> under <c>templates</c>,
+    /// each under its <see cref="Policy.Id"/> and in order; <c>templateLinks</c> has one object per entry of
+    /// <see cref="TemplateLinks"/>, in order. A template-linked policy is not written as a static policy.
+    /// An empty set gives those three keys with empty values.
     /// </summary>
     /// <returns>
     /// The JSON text. <see cref="FromJson"/> of it succeeds for every policy set the corpus round-trip tests cover
@@ -220,9 +268,63 @@ public sealed class PolicySet
     /// </returns>
     /// <exception cref="NotSupportedException">
     /// A policy has no JSON form, for example it calls an unknown name in method form (<c>unknown method 'foo'</c>);
-    /// the message names the cause. Also thrown for a set with templates (Cedrix choice).
+    /// the message names the cause.
     /// </exception>
-    public string ToJson() => Templates.Count == 0
-        ? JsonPolicyWriter.WriteSet(Policies)
-        : throw new NotSupportedException("a policy set with templates has no JSON form yet");
+    public string ToJson() => JsonPolicyWriter.WriteSet(
+        // The linked policies are the last ones of Policies.
+        Policies.Take(Policies.Count - TemplateLinks.Count),
+        Templates,
+        TemplateLinks.Select(l => (l.TemplateId, l.NewId, Reference(l.Principal), Reference(l.Resource))));
+
+    private static EntityReference? Reference(EntityUid? uid) =>
+        uid is null
+            ? null
+            : new EntityReference(Array.AsReadOnly(uid.Type.Split(PathSeparator, StringSplitOptions.None)), uid.Id);
+
+    private static EntityUid? Uid(EntityReference? entity) =>
+        entity is null ? null : new EntityUid(string.Join("::", entity.TypePath), entity.Id);
+
+    // The template links of one JSON document, checked one by one by the rules of Link.
+    private sealed class JsonLinks
+    {
+        private readonly Dictionary<string, Policy> templates = new(StringComparer.Ordinal);
+        private readonly HashSet<string> ids = new(StringComparer.Ordinal);
+
+        public JsonLinks(PolicySet set)
+        {
+            Set = set;
+            foreach (var template in set.Templates)
+            {
+                templates.Add(template.Id, template);
+                ids.Add(template.Id);
+            }
+            foreach (var policy in set.Policies)
+            {
+                ids.Add(policy.Id);
+            }
+        }
+
+        public PolicySet Set { get; }
+
+        public List<Policy> Policies { get; } = [];
+
+        public List<Policy> LinkedTemplates { get; } = [];
+
+        public List<TemplateLink> Links { get; } = [];
+
+        public string? Add(string templateId, string newId, EntityReference? principal, EntityReference? resource)
+        {
+            var link = new TemplateLink(templateId, newId, Uid(principal), Uid(resource));
+            templates.TryGetValue(templateId, out var template);
+            var error = Refusal(template, ids.Contains(newId), templateId, newId, link.Principal, link.Resource);
+            if (error is null)
+            {
+                ids.Add(newId);
+                Policies.Add(Instantiate(template!, newId, link.Principal, link.Resource));
+                LinkedTemplates.Add(template!);
+                Links.Add(link);
+            }
+            return error;
+        }
+    }
 }

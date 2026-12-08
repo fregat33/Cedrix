@@ -4,9 +4,9 @@ Cedrix is a Cedar policy engine written in pure managed C#, with no native code.
 
 ## Status
 
-Policy parsing (text and JSON), authorization and validation are implemented. Every request of the conformance corpus gets the decision, reasons and errors of the reference engine (43,880 of 43,880), and validation of the corpus policies against their schemas matches the reference engine (5,485 of 5,485); the measured numbers are in `conformance.json`.
+Policy parsing (text and JSON), authorization and validation are implemented. Every request of the conformance corpus gets the decision, reasons and errors of the reference engine (43,880 of 43,880), and validation of the corpus policies against their schemas matches the reference engine (5,485 of 5,485); the measured numbers are in `conformance.json`. Policy templates are supported: a template is linked with `PolicySet.Link`, and a template-linked policy is authorized and validated like the equivalent static policy; a template without a link is not validated.
 
-Not implemented: policy templates, partial evaluation, the policy formatter, `external` declarations in schemas and schema linking (Cedar language 4.6).
+Not implemented: partial evaluation, the policy formatter, `external` declarations in schemas and schema linking (Cedar language 4.6).
 
 ## Usage
 
@@ -25,6 +25,13 @@ var request = new Request(
 
 Response response = Authorizer.IsAuthorized(request, policies, entities);
 // response.Decision, response.Reason (policy ids), response.Errors (policy ids)
+```
+
+A template is linked into a policy with its own id:
+
+```csharp
+var templates = PolicySet.Parse("permit(principal == ?principal, action, resource in ?resource);").Value!;
+var linked = templates.Link("policy0", "alice-album", new EntityUid("User", "alice"), new EntityUid("Album", "a1")).Value!;
 ```
 
 To check policies against a schema:
