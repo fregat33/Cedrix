@@ -206,6 +206,19 @@ public class EntityStoreFactoryTests
     }
 
     [Fact]
+    public void EnumeratedEntityIdsAreChecked()
+    {
+        var schema = Schema(
+            "entity User; entity Color enum [\"red\", \"green\"]; action paint appliesTo { principal: User, resource: Color };");
+        var red = new EntityUid("Color", "red");
+
+        var store = Success(EntityStore.FromEntities([Make(red)], schema));
+
+        Assert.Equal(red, Get(store, red).Uid);
+        Failure("invalid entity uid: Color::\"blue\"", EntityStore.FromEntities([Make(new("Color", "blue"))], schema));
+    }
+
+    [Fact]
     public void NullsThrow()
     {
         var schema = Schema(UserSchema);

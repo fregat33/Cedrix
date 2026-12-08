@@ -89,6 +89,48 @@ public class SchemaBasedLoadTests
         Assert.Single(result.Diagnostics);
     }
 
+    private static readonly CedarSchema EnumSchema = CedarSchema.Parse(
+        "entity Group;\n"
+        + "entity Color enum [\"red\", \"green\"];\n"
+        + "action paint appliesTo { principal: [Group], resource: [Color] };\n").Value!;
+
+    private static string ColorJson(string id, string attrs = "{}", string parents = "[]", string tags = "{}") =>
+        "[{\"uid\":{\"type\":\"Color\",\"id\":\"" + id + "\"},\"attrs\":" + attrs + ",\"parents\":" + parents
+        + ",\"tags\":" + tags + "}]";
+
+    [Fact]
+    public void EnumeratedEntityLoads()
+    {
+        var result = EntityStore.FromJson(ColorJson("red"), EnumSchema);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        Assert.True(result.Value!.TryGet(new EntityUid("Color", "red"), out var red));
+        Assert.Equal(0, red!.Attributes.Count);
+        Assert.Empty(red.Ancestors);
+        Assert.Equal(0, red.Tags.Count);
+    }
+
+    public static TheoryData<string, string> InvalidEnumeratedEntities() => new()
+    {
+        { ColorJson("blue"), "invalid entity uid: Color::\"blue\"" },
+        {
+            ColorJson("red", parents: "[{\"type\":\"Group\",\"id\":\"g\"}]"),
+            "entity Color::\"red\": ancestor Group::\"g\" is inconsistent with the schema"
+        },
+        { ColorJson("red", attrs: "{\"a\":1}"), "entity Color::\"red\": attributes do not match the schema" },
+        { ColorJson("red", tags: "{\"k\":\"v\"}"), "entity Color::\"red\": the entity type has no tags" },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidEnumeratedEntities))]
+    public void InvalidEnumeratedEntitiesFail(string json, string message)
+    {
+        var result = EntityStore.FromJson(json, EnumSchema);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(message, Assert.Single(result.Diagnostics).Message);
+    }
+
     [Fact]
     public void ContextLoadsWithTheActionRecordShape()
     {

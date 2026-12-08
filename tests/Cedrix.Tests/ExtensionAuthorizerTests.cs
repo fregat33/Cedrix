@@ -58,6 +58,9 @@ public class ExtensionAuthorizerTests
         { """ip("10.1.2.3").isInRange(ip("10.0.0.0/8"))""", Outcome.True },
         { """ip("1.2.3.4").isInRange(ip("0.0.0.0/0"))""", Outcome.True },
         { """ip("::1").isInRange(ip("::/0"))""", Outcome.True },
+        { """ip("10.1.2.3").isInRange(ip("192.168.0.0/16"), ip("10.0.0.0/8"))""", Outcome.True },
+        { """ip("10.1.2.3").isInRange(ip("192.168.0.0/16"), ip("172.16.0.0/12"))""", Outcome.False },
+        { """ip("10.1.2.3").isInRange(ip("10.0.0.0/8"), 1)""", Outcome.Error },
         { """ip("1:2:3:4:5:6:7:8").isIpv6()""", Outcome.True },
         { """ip("::").isIpv6()""", Outcome.True },
         // IP: false.

@@ -39,6 +39,7 @@ public class ValidatorTests
     [InlineData("permit(principal, action == Action::\"paint\", resource == Color::\"red\");")]
     [InlineData("permit(principal, action == Action::\"view\", resource) when { [1, 2].contains(principal.level) && ip(\"10.0.0.1\").isInRange(ip(\"10.0.0.0/8\")) };")]
     [InlineData("forbid(principal, action in [Action::\"view\", Action::\"paint\"], resource) unless { principal.name == \"x\" };")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { ip(\"10.0.0.1\").isInRange(ip(\"10.0.0.0/8\"), ip(\"192.168.0.0/16\")) };")]
     public void ValidPolicies(string policy)
     {
         var result = Validate(policy);
@@ -59,6 +60,8 @@ public class ValidatorTests
     [InlineData("permit(principal, action == Action::\"view\", resource) when { principal.level like \"a*\" };", "unexpectedType")]
     [InlineData("permit(principal, action == Action::\"view\", resource) when { ip(\"not-an-ip\").isIpv4() };", "extensionErr")]
     [InlineData("permit(principal, action == Action::\"view\", resource) when { ip(principal.name).isIpv4() };", "extensionErr")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { ip(\"10.0.0.1\").isInRange(ip(\"10.0.0.0/8\"), \"x\") };", "extensionErr")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { principal == 1 };", "lubErr")]
     public void InvalidPolicies(string policy, string kind)
     {
         var result = Validate(policy);
@@ -72,6 +75,10 @@ public class ValidatorTests
     [Theory]
     [InlineData("permit(principal, action == Action::\"view\", resource) when { false };")]
     [InlineData("permit(principal is Doc, action == Action::\"view\", resource);")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { principal == resource };")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { principal in resource };")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { principal.hasTag(\"k\") };")]
+    [InlineData("permit(principal, action == Action::\"view\", resource) when { Action::\"view\".hasTag(\"k\") };")]
     public void ImpossiblePoliciesAreValidWithOneWarning(string policy)
     {
         var result = Validate(policy);

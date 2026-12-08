@@ -11,6 +11,7 @@ public class DecimalTests
     [InlineData("-0.5", -5000L)]
     [InlineData("-1.2345", -12345L)]
     [InlineData("0.0001", 1L)]
+    [InlineData("-0.0001", -1L)]
     [InlineData("00.000", 0L)]
     [InlineData("-0.0", 0L)]
     [InlineData("922337203685477.5807", long.MaxValue)]

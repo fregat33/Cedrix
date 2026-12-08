@@ -247,6 +247,9 @@ public class JsonPolicyReaderTests
         SameBody(
             "context.source_ip.isInRange(ip(\"222.222.222.0/24\"))",
             """{"isInRange":[{".":{"left":{"Var":"context"},"attr":"source_ip"}},{"ip":[{"Value":"222.222.222.0/24"}]}]}""");
+        SameBody(
+            "context.source_ip.isInRange(ip(\"10.0.0.0/8\"), ip(\"192.168.0.0/16\"))",
+            """{"isInRange":[{".":{"left":{"Var":"context"},"attr":"source_ip"}},{"ip":[{"Value":"10.0.0.0/8"}]},{"ip":[{"Value":"192.168.0.0/16"}]}]}""");
         SameBody("ip(\"1.2.3.4\").isIpv4()", """{"isIpv4":[{"ip":[{"Value":"1.2.3.4"}]}]}""");
         SameBody("Ns::fn(1, 2)", """{"Ns::fn":[{"Value":1},{"Value":2}]}""");
     }
