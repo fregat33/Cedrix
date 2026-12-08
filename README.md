@@ -56,6 +56,32 @@ Input beyond these limits is rejected with an error in the `Result`, not with an
 - JSON input (policies, schemas, entities, contexts): more than 512 levels of JSON nesting.
 - Parse errors: at most 100 diagnostics per text.
 
+## Performance
+
+`bench/Cedrix.Bench` measures the public entry points on the conformance corpus and on a synthetic workload. Run it with `dotnet run -c Release --project bench/Cedrix.Bench`; pass a scenario name to run only that scenario. Each scenario runs once to warm up and then five times; the printed line is the median pass, as time and allocated bytes per operation.
+
+One run of the `net10.0` build on 2026-12-08, on a desktop x64 processor with 12 logical cores (Windows 11, .NET 10). The allocated bytes differ by a few percent at most between runs. The times differ more, between runs and machines: compare times only within one run.
+
+| Scenario | One operation | Time | Allocated |
+|---|---|---|---|
+| `parse-corpus` | Parse one policy file of the corpus (`PolicySet.Parse`) | 34.49 µs | 7721 B |
+| `parse-json` | Parse one JSON policy set (`PolicySet.FromJson`) | 6.27 µs | 4688 B |
+| `load-entities` | Load one entities file (`EntityStore.FromJson`) | 19.43 µs | 9584 B |
+| `load-entities-schema` | Load one entities file with its schema (`EntityStore.FromJson`) | 25.35 µs | 12413 B |
+| `load-context` | Load one request context (`Request.ContextFromJson`) | 1.24 µs | 750 B |
+| `authorize-corpus` | Decide one request of the corpus (`Authorizer.IsAuthorized`) | 0.92 µs | 709 B |
+| `parse-schema` | Parse one schema, text or JSON (`CedarSchema.Parse`, `CedarSchema.FromJson`) | 19.80 µs | 30257 B |
+| `validate-corpus` | Validate one policy file against its schema (`Validator.Validate`) | 11.45 µs | 6179 B |
+| `validate-request` | Validate one request against its schema (`Validator.ValidateRequest`) | 0.64 µs | 224 B |
+| `authorize-scale-100` | Decide one request against 100 synthetic policies | 15.07 µs | 179 B |
+| `authorize-scale-1000` | Decide one request against 1,000 synthetic policies | 148.45 µs | 252 B |
+| `entities-json-3` | Load three entities from JSON (`EntityStore.FromJson`) | 5.98 µs | 3936 B |
+| `entities-objects-3` | Build the same three entities from objects (`EntityStore.FromEntities`) | 2.23 µs | 3352 B |
+| `write-json` | Write one policy set as JSON (`PolicySet.ToJson`) | 18.41 µs | 23054 B |
+| `write-schema-json` | Write one schema as JSON (`CedarSchema.ToJson`) | 11.28 µs | 18269 B |
+
+The two `authorize-scale` rows show how a decision scales: the time grows with the number of policies, the allocation does not.
+
 ## Package
 
 Cedrix targets .NET 10 and .NET Standard 2.0; the `netstandard2.0` build brings the packages `System.Text.Json`, `System.Collections.Immutable` and `Microsoft.Bcl.HashCode`.

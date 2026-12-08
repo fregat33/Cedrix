@@ -97,7 +97,31 @@ var scenarios = new (string Name, Func<(int Ops, Action Pass)> Prepare)[]
         return (BuildOps, () => { for (var i = 0; i < BuildOps; i++) { Sink.Add(EntityStore.FromJson(json).IsSuccess); } });
     }),
     ("entities-objects-3", () => (BuildOps, () => { for (var i = 0; i < BuildOps; i++) { Sink.Add(EntityStore.FromEntities(ThreeEntities()).IsSuccess); } })),
+    ("write-json", () =>
+    {
+        // Policy sets with a policy that has no JSON form are left out here, not in the timed pass.
+        var items = corpus.Value.PolicyValidations.Select(v => v.Item1).Where(HasJsonForm).ToArray();
+        return (items.Length, () => { foreach (var p in items) { Sink.Add(p.ToJson().Length > 0); } });
+    }),
+    ("write-schema-json", () =>
+    {
+        var items = corpus.Value.PolicyValidations;
+        return (items.Length, () => { foreach (var (_, s) in items) { Sink.Add(s.ToJson().Length > 0); } });
+    }),
 };
+
+static bool HasJsonForm(PolicySet policies)
+{
+    try
+    {
+        policies.ToJson();
+        return true;
+    }
+    catch (NotSupportedException)
+    {
+        return false;
+    }
+}
 
 // The entities of entities-json-3 as objects; building the objects is part of the timed operation.
 static Entity[] ThreeEntities()
