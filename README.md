@@ -6,7 +6,7 @@ Cedrix is a Cedar policy engine written in pure managed C#, with no native code.
 
 Policy parsing (text and JSON), authorization and validation are implemented. Every request of the conformance corpus gets the decision, reasons and errors of the reference engine (43,880 of 43,880), and validation of the corpus policies against their schemas matches the reference engine (5,485 of 5,485); the measured numbers are in `conformance.json`. Policy templates are supported: a template is linked with `PolicySet.Link`, and a template-linked policy is authorized and validated like the equivalent static policy; a template without a link is not validated.
 
-Not implemented: partial evaluation, the policy formatter, `external` declarations in schemas and schema linking (Cedar language 4.6).
+Not implemented: partial evaluation and the policy formatter.
 
 ## Usage
 
@@ -41,6 +41,17 @@ var schema = CedarSchema.Parse(schemaText).Value!;
 ValidationResult result = Validator.Validate(policies, schema);
 // result.IsValid, result.Errors, result.Warnings
 ```
+
+A schema may declare an entity type or an action `external` and leave its definition to another schema; `CedarSchema.Link` combines the schemas (Cedar language 4.6):
+
+```csharp
+var documents = CedarSchema.Parse("external entity User; entity Document { owner: User };").Value!;
+var users = CedarSchema.Parse("entity User;").Value!;
+var combined = CedarSchema.Link(documents, users).Value!;
+// combined.IsComplete is true
+```
+
+A schema with external declarations can validate requests and entities of defined types, but it cannot validate policies.
 
 Policies and schemas can also be read from their JSON forms with `PolicySet.FromJson` and `CedarSchema.FromJson`, and written to them with `PolicySet.ToJson` and `CedarSchema.ToJson`.
 

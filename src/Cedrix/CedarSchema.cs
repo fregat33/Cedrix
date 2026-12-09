@@ -75,6 +75,52 @@ public sealed class CedarSchema
     }
 
     /// <summary>
+    /// Links schemas and resolves each external declaration against a definition of the same name
+    /// (spec/docs/_schema/schema-linking.md; spec/lean/Cedar/Validation/Linker.lean, link). Several schemas are linked
+    /// left to right. The inputs are not changed. A declaration that no schema defines stays external.
+    /// </summary>
+    /// <param name="schemas">The schemas. Must not be null or empty, and no element may be null.</param>
+    /// <returns>
+    /// The linked schema (a single schema is returned as it is), or a failure with one diagnostic at line 0, column 0 for
+    /// the first of these cases: an entity type is also the type of an action; an entity type is defined twice (two
+    /// enumerated definitions with the same ids merge); an action is defined twice; an external entity type links to an
+    /// enumerated entity type; an enumerated entity type has different values in different schemas; an external entity
+    /// type has ancestors absent from its definition; linking would add ancestors to a defined entity type; declarations
+    /// of an action have different parents.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The array or one of its elements is null.</exception>
+    /// <exception cref="ArgumentException">The array is empty.</exception>
+    public static Result<CedarSchema> Link(params CedarSchema[] schemas)
+    {
+        Guard.ThrowIfNull(schemas);
+        foreach (var schema in schemas)
+        {
+            Guard.ThrowIfNull(schema, nameof(schemas));
+        }
+        if (schemas.Length == 0)
+        {
+            throw new ArgumentException("at least one schema is required", nameof(schemas));
+        }
+        var result = schemas[0];
+        for (var i = 1; i < schemas.Length; i++)
+        {
+            var error = SchemaLinker.Link(
+                result.EntityTypes,
+                result.Actions,
+                schemas[i].EntityTypes,
+                schemas[i].Actions,
+                out var entityTypes,
+                out var actions);
+            if (error is not null)
+            {
+                return Result<CedarSchema>.Failure(new Diagnostic(error, 0, 0));
+            }
+            result = new CedarSchema(entityTypes.ToFrozenDictionary(), actions.ToFrozenDictionary());
+        }
+        return Result<CedarSchema>.Success(result);
+    }
+
+    /// <summary>
     /// Writes the schema in the JSON format (spec/docs/_schema/json-schema.md), indented. Lines end with <c>\n</c> on every platform. Namespaces are the name
     /// prefixes of the entity types and actions, sorted ordinally. Annotations are not written (the model has dropped them)
     /// and common types are written inlined.
