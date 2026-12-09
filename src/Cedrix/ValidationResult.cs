@@ -28,11 +28,15 @@ public sealed class ValidationResult
 /// <summary>
 /// A validation error or warning of one policy (spec/lean/Cedar/Validation/Validator.lean, ValidationError).
 /// </summary>
-/// <param name="PolicyId">The id of the policy, for example <c>policy0</c>.</param>
+/// <param name="PolicyId">
+/// The id of the policy, for example <c>policy0</c>; empty for a <c>requestValidation</c> or <c>incompleteSchema</c>
+/// error.
+/// </param>
 /// <param name="Kind">
 /// The Lean constructor name: <c>impossiblePolicy</c> (a warning, Cedrix choice), or for a type error the
 /// TypeError constructor (spec/lean/Cedar/Validation/Typechecker.lean, TypeError), for example <c>unknownEntity</c> or
-/// <c>emptySetErr</c>.
+/// <c>emptySetErr</c>. Cedrix kinds, with no Lean constructor: <c>requestValidation</c>, and <c>incompleteSchema</c>
+/// for policy validation against a schema with external declarations.
 /// </param>
 /// <param name="Message">A human-readable description.</param>
 public sealed record ValidationError(string PolicyId, string Kind, string Message)
@@ -40,7 +44,7 @@ public sealed record ValidationError(string PolicyId, string Kind, string Messag
     /// <summary>
     /// Where in the policy text the error or warning is: the first token of the expression or entity it is about, or
     /// the <c>permit</c> or <c>forbid</c> keyword when it is about the whole policy. Null for a policy read from JSON,
-    /// for a <c>requestValidation</c> error and wherever there is no source text.
+    /// for a <c>requestValidation</c> or <c>incompleteSchema</c> error and wherever there is no source text.
     /// </summary>
     public SourcePosition? Position { get; init; }
 }

@@ -41,10 +41,28 @@ internal static class RequestEntityValidator
     /// spec/lean/Cedar/Validation/RequestEntityValidator.lean, validateEntities (instanceOfSchema in every environment;
     /// the check does not depend on the environment, so it runs once, and not at all when the schema has no
     /// environment, as <c>forM</c> over an empty list does). Returns an error message, or null when the store is valid.
+    /// A schema with external declarations follows spec/lean/Cedar/Validation/PartialRequestEntityValidator.lean,
+    /// PartialSchema.validateEntities instead: every entity is checked, whatever the environments, an entity of an
+    /// external type is an error, and no action has to exist.
     /// </summary>
     public static string? ValidateEntities(IReadOnlyDictionary<EntityUid, Entity> entities, CedarSchema schema)
     {
         var view = ValidationSchema.For(schema);
+        if (!schema.IsComplete)
+        {
+            foreach (var (uid, data) in entities)
+            {
+                if (schema.EntityTypes.TryGetValue(uid.Type, out var type) && type.IsExternal)
+                {
+                    return $"entity {JsonValueReader.Format(uid)} has an external type and cannot be validated";
+                }
+                if (InstanceOfSchemaEntry(uid, data, view) is { } failure)
+                {
+                    return failure;
+                }
+            }
+            return null;
+        }
         if (view.Environments.Count == 0)
         {
             return null;

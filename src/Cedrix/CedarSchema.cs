@@ -84,7 +84,16 @@ public sealed class CedarSchema
     /// round-trip tests cover (every text schema of the conformance corpus).
     /// </returns>
     /// <exception cref="InvalidOperationException">The schema holds a type the writer does not know (an internal invariant).</exception>
-    public string ToJson() => JsonSchemaWriter.Write(this);
+    /// <exception cref="NotSupportedException">The schema has external declarations (<see cref="IsComplete"/> is false).</exception>
+    public string ToJson()
+    {
+        // spec/docs/_schema/json-schema.md has no form for external declarations.
+        if (!IsComplete)
+        {
+            throw new NotSupportedException("a schema with external declarations has no JSON form");
+        }
+        return JsonSchemaWriter.Write(this);
+    }
 
     private static Result<CedarSchema> Resolve(IReadOnlyList<NamespaceAst> namespaces, SchemaError? error)
     {
