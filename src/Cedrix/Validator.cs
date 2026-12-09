@@ -19,13 +19,22 @@ public static class Validator
     /// Valid, or the first error of each failing policy; impossible policies as warnings. For policies parsed from
     /// policy text, errors and warnings say where in the text they are (<see cref="ValidationError.Position"/>). For a
     /// template-linked policy that is the node in a condition of the template, else the template statement
-    /// (Cedrix choice).
+    /// (Cedrix choice). A schema with external declarations (<see cref="CedarSchema.IsComplete"/> false) cannot validate
+    /// policies: the result is one error with an empty policy id and the kind <c>incompleteSchema</c>.
     /// </returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static ValidationResult Validate(PolicySet policies, CedarSchema schema)
     {
         Guard.ThrowIfNull(policies);
         Guard.ThrowIfNull(schema);
+        // spec/docs/_schema/schema-linking.md, "Validation using external declarations";
+        // spec/lean/Cedar/Validation/PartialSchema.lean, asSchema? (the error kind and message are Cedrix choices).
+        if (!schema.IsComplete)
+        {
+            return new ValidationResult(
+                [new ValidationError(string.Empty, "incompleteSchema", "the schema has external declarations and cannot validate policies")],
+                []);
+        }
         var warnings = new List<ValidationError>();
         var errors = PolicyValidator.Validate(
             policies.Policies, policies.LinkedTemplates, policies.Source, schema, warnings);
@@ -35,7 +44,10 @@ public static class Validator
     /// <summary>
     /// Validates a request against the schema: some environment of the schema matches the principal type, the action and
     /// the resource type, and the context is an instance of the context record of the action
-    /// (spec/lean/Cedar/Validation/RequestEntityValidator.lean, validateRequest; Cedrix choice).
+    /// (spec/lean/Cedar/Validation/RequestEntityValidator.lean, validateRequest; Cedrix choice). In a schema with external
+    /// declarations an external action applies to nothing, so a request for it is invalid, and an external entity type
+    /// is accepted where a defined action lists it
+    /// (spec/lean/Cedar/Validation/PartialRequestEntityValidator.lean, PartialSchema.validateRequest).
     /// </summary>
     /// <param name="request">The request. Must not be null.</param>
     /// <param name="schema">The schema. Must not be null.</param>
