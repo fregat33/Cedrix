@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-13)
 
 - The library also targets `netstandard2.0`, where it depends on `System.Text.Json`, `System.Collections.Immutable` and `Microsoft.Bcl.HashCode`; the `net10.0` build still references no package. In the `netstandard2.0` build, `IpAddrValue.Address` does not exist, and `Entity.Ancestors`, `EntityTypeSchema.MemberOfTypes` and `ActionSchema.MemberOf` are `ISet<T>` instead of `IReadOnlySet<T>`.
 - Policy templates: `PolicySet.Parse` and `PolicySet.FromJson` accept templates (the slots `?principal` and `?resource`), `PolicySet.Link` creates template-linked policies, `PolicySet.Templates` and `PolicySet.TemplateLinks` list them, and `PolicySet.ToJson` writes them. `ScopeConstraint.IsSlot` marks a slot.

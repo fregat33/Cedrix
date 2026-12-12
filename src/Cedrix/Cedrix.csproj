@@ -5,7 +5,7 @@
     <AssemblyName>Cedrix</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Cedrix</PackageId>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <Authors>Grigorii Poliakov</Authors>
     <Description>A Cedar policy engine in pure managed C#: parses Cedar policies (text and JSON), validates them against a schema (text and JSON) and answers authorization requests.</Description>
     <PackageTags>cedar;authorization;policy</PackageTags>

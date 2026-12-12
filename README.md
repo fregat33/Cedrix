@@ -116,7 +116,7 @@ To build the package from source into a folder and install it from there:
 
 ```
 dotnet pack src/Cedrix/Cedrix.csproj -c Release -o <folder>
-dotnet add package Cedrix --version 0.3.1 --source <folder>
+dotnet add package Cedrix --version 0.4.0 --source <folder>
 ```
 
 ## Commands
