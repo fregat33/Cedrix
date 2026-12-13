@@ -183,10 +183,27 @@ public class SchemaParserTests
     [InlineData("external entity E in [Nope];", 1, 23)]
     [InlineData("external action c; external action b in [c]; external action a in [b];", 1, 62)]
     [InlineData("action c; action b in [c]; external action a in [b];", 1, 44)]
+    [InlineData("action a in [a];", 1, 8)]
+    [InlineData("action a in [b]; action b in [a];", 1, 8)]
+    [InlineData("action c; action b in [a]; action a in [b];", 1, 18)]
+    [InlineData("action x in [a]; action a in [b]; action b in [a];", 1, 25)]
+    [InlineData("external action a in [b]; action b in [a];", 1, 17)]
     public void ErrorsHaveOneDiagnosticAtTheToken(string text, int line, int column)
     {
         var d = Fails(text);
         Assert.Equal((line, column), (d.Line, d.Column));
+    }
+
+    [Fact]
+    public void ActionHierarchyCyclesAreRejected()
+    {
+        Assert.Equal("action hierarchy is cyclic at Action::\"a\"", Fails("action a in [b]; action b in [a];").Message);
+        Assert.Equal("action hierarchy is cyclic at Action::\"a\"", Fails("external action a in [b]; action b in [a];").Message);
+        Assert.Equal(
+            "action hierarchy is cyclic at Action::\"a\"",
+            Fails("action x in [a]; action a in [b]; action b in [a];").Message);
+        Assert.Equal("action hierarchy is cyclic at N::Action::\"a\"", Fails("namespace N { action a in [a]; }").Message);
+        Ok("action a; action b in [a]; action c in [a, b];");
     }
 
     [Fact]

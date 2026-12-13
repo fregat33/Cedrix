@@ -57,6 +57,14 @@ public class JsonSchemaReaderTests
     }
 
     [Fact]
+    public void ActionCycleIsRejected()
+    {
+        AssertError(
+            """{"": {"entityTypes": {}, "actions": {"a": {"memberOf": ["b"]}, "b": {"memberOf": ["a"]}}}}""",
+            "action hierarchy is cyclic at Action::\"a\"");
+    }
+
+    [Fact]
     public void Namespace_QualifiesEntityTypesAndActions()
     {
         // json-schema.md line 57

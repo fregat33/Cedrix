@@ -143,7 +143,41 @@ internal sealed class NameResolver
         }
         if (error is null)
         {
+            CheckAcyclicActions(actionSchemas);
+        }
+        if (error is null)
+        {
             CheckExternalAncestors(actionSchemas);
+        }
+    }
+
+    // spec/lean/Cedar/Validation/EnvironmentValidator.lean, ActionSchema.validateAcyclicActionHierarchy: no action is
+    // its own ancestor. Runs once every action is resolved.
+    private void CheckAcyclicActions(Dictionary<EntityUid, ActionSchema> actionSchemas)
+    {
+        // Cedrix choice: one diagnostic, naming the first action in declaration order that is its own ancestor.
+        foreach (var declared in actions)
+        {
+            var uid = declared.Key;
+            // Each ancestor is pushed once, so the walk ends on every cycle.
+            var ancestors = new HashSet<EntityUid>();
+            var pending = new Stack<EntityUid>();
+            pending.Push(uid);
+            while (pending.Count > 0)
+            {
+                foreach (var parent in actionSchemas[pending.Pop()].MemberOf)
+                {
+                    if (parent.Equals(uid))
+                    {
+                        Fail($"action hierarchy is cyclic at {uid.Type}::\"{uid.Id}\"", declared.Value.Line, declared.Value.Column);
+                        return;
+                    }
+                    if (ancestors.Add(parent))
+                    {
+                        pending.Push(parent);
+                    }
+                }
+            }
         }
     }
 
@@ -159,7 +193,7 @@ internal sealed class NameResolver
             {
                 continue;
             }
-            // Each ancestor is pushed once, so a cycle among actions ends the walk.
+            // Runs only on an acyclic hierarchy (see the cycle check); each ancestor is pushed once.
             var ancestors = new HashSet<EntityUid>();
             var pending = new Stack<EntityUid>(action.MemberOf);
             while (pending.Count > 0)
