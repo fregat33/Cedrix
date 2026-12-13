@@ -141,6 +141,52 @@ internal sealed class NameResolver
                 }
             }
         }
+        if (error is null)
+        {
+            CheckExternalAncestors(actionSchemas);
+        }
+    }
+
+    // spec/docs/_schema/human-readable-schema.md, "Actions": an external action declaration must list all of the action's
+    // ancestors. Runs once every action is resolved, because a parent may be declared after its child.
+    private void CheckExternalAncestors(Dictionary<EntityUid, ActionSchema> actionSchemas)
+    {
+        foreach (var declared in actions)
+        {
+            var uid = declared.Key;
+            var action = actionSchemas[uid];
+            if (!action.IsExternal)
+            {
+                continue;
+            }
+            // Each ancestor is pushed once, so a cycle among actions ends the walk.
+            var ancestors = new HashSet<EntityUid>();
+            var pending = new Stack<EntityUid>(action.MemberOf);
+            while (pending.Count > 0)
+            {
+                foreach (var parent in actionSchemas[pending.Pop()].MemberOf)
+                {
+                    if (ancestors.Add(parent))
+                    {
+                        pending.Push(parent);
+                    }
+                }
+            }
+            // Cedrix choice: one diagnostic, naming the first missing ancestor in ordinal order of type, then id.
+            var missing = ancestors
+                .Where(a => !action.MemberOf.Contains(a))
+                .OrderBy(a => a.Type, StringComparer.Ordinal)
+                .ThenBy(a => a.Id, StringComparer.Ordinal)
+                .ToList();
+            if (missing.Count > 0)
+            {
+                Fail(
+                    $"external action {uid.Type}::\"{uid.Id}\" must list all of its ancestors: {missing[0].Type}::\"{missing[0].Id}\" is missing",
+                    declared.Value.Line,
+                    declared.Value.Column);
+                return;
+            }
+        }
     }
 
     private void ResolveEntity(EntityDeclAst entity, string nsName, RecordType emptyRecord, Dictionary<string, EntityTypeSchema> result)

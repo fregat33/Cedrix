@@ -181,6 +181,8 @@ public class SchemaParserTests
     [InlineData("external entity E; entity E;", 1, 27)]
     [InlineData("external entity E; external entity E;", 1, 36)]
     [InlineData("external entity E in [Nope];", 1, 23)]
+    [InlineData("external action c; external action b in [c]; external action a in [b];", 1, 62)]
+    [InlineData("action c; action b in [c]; external action a in [b];", 1, 44)]
     public void ErrorsHaveOneDiagnosticAtTheToken(string text, int line, int column)
     {
         var d = Fails(text);
@@ -225,6 +227,22 @@ public class SchemaParserTests
             Assert.Empty(action.Context.Attributes);
         }
         Assert.False(s.IsComplete);
+    }
+
+    [Fact]
+    public void ExternalActionsListAllOfTheirAncestors()
+    {
+        Assert.Equal(
+            "external action Action::\"a\" must list all of its ancestors: Action::\"c\" is missing",
+            Fails("external action c; external action b in [c]; external action a in [b];").Message);
+        Assert.Equal(
+            "external action N::Action::\"a\" must list all of its ancestors: N::Action::\"c\" is missing",
+            Fails("namespace N { external action c; external action b in [c]; external action a in [b]; }").Message);
+        var s = Ok("external action c; external action b in [c]; external action a in [b, c];");
+        Assert.Equal(
+            new[] { new EntityUid("Action", "b"), new EntityUid("Action", "c") },
+            s.Actions[new EntityUid("Action", "a")].MemberOf.OrderBy(u => u.Id, StringComparer.Ordinal).ToArray());
+        Ok("action c; action b in [c]; action a in [b];");
     }
 
     [Fact]

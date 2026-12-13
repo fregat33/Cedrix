@@ -33,7 +33,9 @@ public sealed class EntityStore
     /// implicit form (spec/docs/_auth/entities-syntax.md, "Schema-based parsing"); every schema action that the text
     /// does not list is added with no attributes, no tags and the ancestors of the schema (Cedrix choice); the
     /// store is validated as spec/lean/Cedar/Validation/RequestEntityValidator.lean, validateEntities does (Cedrix
-    /// choice).
+    /// choice). When the schema has external declarations, an entity of an external entity type is refused, and the
+    /// check that every schema action exists is not applied
+    /// (spec/lean/Cedar/Validation/PartialRequestEntityValidator.lean, validateEntities).
     /// </summary>
     /// <param name="json">The JSON text. Must not be null.</param>
     /// <param name="schema">The schema. Must not be null.</param>
@@ -58,7 +60,8 @@ public sealed class EntityStore
     /// <summary>
     /// Builds a store from entity objects against a schema, with the checks of
     /// <see cref="FromJson(string, CedarSchema)"/>: every schema action that the input does not list is added, and the
-    /// store is validated against the schema.
+    /// store is validated against the schema. An entity of an external entity type is refused, as in
+    /// <see cref="FromJson(string, CedarSchema)"/>.
     /// </summary>
     /// <remarks>
     /// The values are taken as given: nothing is converted to the type the schema names, so a value of another type (a
